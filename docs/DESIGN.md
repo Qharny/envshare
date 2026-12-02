@@ -278,6 +278,56 @@ Write to ./.env? [merge / overwrite / cancel] merge
 - Offer to add `.env` to `.gitignore` when writing into a git repository.
 - Clear exit codes: 0 ok, 2 bad usage, 3 verification failed, 4 network error, 5 not found or expired.
 
+## Agent skill (Claude Code and other agents)
+
+envshare ships an [Agent Skill](../skills/envshare/SKILL.md): a
+`skills/envshare/` folder with a `SKILL.md` that teaches Claude Code, Codex,
+Cursor, Gemini CLI and other agents to send and pull secrets through the CLI.
+The rule that matters: **secret values must never enter the agent's context**,
+because that context is sent to a model provider. Otherwise the agent becomes
+one more place the secrets leak.
+
+### Why a skill first
+
+- A skill is instructions plus the CLI the agent already runs in its shell. There is no extra server, and it works in any agent with a terminal.
+- The same `SKILL.md` works across agents; only the install folder differs (`.claude/skills/`, `.agents/skills/`, `.cursor/skills/` and others). `npx skills add qharny/envshare` handles that.
+- An MCP server (`envshare mcp`) can come later for agents without shell access.
+
+### Enforced in the CLI, not just written in the skill
+
+An agent can ignore an instruction, or a malicious README can try to override
+it, so the risky parts are enforced by the binary.
+
+| Feature | Behaviour |
+|---|---|
+| Agent mode | On when `ENVSHARE_AGENT=1` is set or there is no TTY. Refuses `--stdout` and `--reveal`; `--json` output has key names and metadata only |
+| `envshare keys <file>` | Lists variable names, never values |
+| `envshare unlock --ttl 1h` | The user unlocks their identity in their own terminal; agent commands then work for a limited time without a passphrase |
+| New-recipient guard | In agent mode, sending to someone you have never sent to stops with exit code 6. The user confirms with `envshare approve <id>` in their own terminal |
+| `send --dry-run --json` | Shows the resolved recipients, devices and verification status before anything is sent |
+| Exit code 6 | "Needs a human", with a one-line message the agent passes on |
+
+This is defence in depth, not a sandbox. An agent with a shell can still open
+a `.env` file directly. The skill and `envshare run` make leaks much less
+likely, but they cannot make them impossible.
+
+### Layout
+
+```text
+skills/envshare/
+  SKILL.md
+  references/commands.md         # full flag reference, loaded only when needed
+  references/troubleshooting.md  # doctor output, exit codes, key-change warnings
+```
+
+The draft `SKILL.md` lives at [`skills/envshare/SKILL.md`](../skills/envshare/SKILL.md).
+
+### Distribution
+
+- The skill lives in the main repository and is versioned with the CLI. `doctor` reports the minimum CLI version the skill needs.
+- Install with `npx skills add qharny/envshare`, or copy the folder into the agent's skills directory.
+- It ships with v1.0 (M3); agent mode, `keys`, `unlock` and `approve` are built in M2.
+
 ## Threat model
 
 Anyone between the two machines, the relay included, sees only ciphertext and
@@ -369,3 +419,5 @@ and it is the one part that has to be right before anyone relies on it.
 - [ ] Other identity providers: GitLab also publishes `gitlab.com/<user>.keys`, so support it from the start?
 - [ ] Windows: check that the OpenSSH client on typical student and work machines supports `ssh-keygen -Y`.
 - [ ] Files beyond `.env`, such as Firebase service-account JSON: allow them in v1 within the 64 KB limit?
+- [ ] Agent mode: switch it on automatically whenever there is no TTY, or only with `ENVSHARE_AGENT=1`? Automatic is safer but could break CI scripts that use `--stdout`.
+- [ ] Agent mode itself: detect which agent is running (e.g. Claude Code sets environment variables) and log it in the relay metadata, or keep that private?

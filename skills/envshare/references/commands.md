@@ -1,0 +1,89 @@
+# envshare command reference
+
+Load this only when SKILL.md does not cover the flag you need. The hard
+rules in SKILL.md still apply to every command here.
+
+## Global flags
+
+| Flag | Meaning |
+|---|---|
+| `--json` | Machine-readable output. In agent mode it contains key names and metadata only, never values |
+| `--relay <url>` | Use this relay instead of the configured one |
+| `--yes` | Skip confirmation prompts. Do not use it to get past a prompt the user has not seen |
+| `--verbose` | More detail on stderr |
+
+## Agent mode
+
+Agent mode is on when `ENVSHARE_AGENT=1` is set or there is no TTY, which is
+normally the case for commands an agent runs. In agent mode:
+
+- `--stdout` and `--reveal` are refused.
+- Sending to someone this user has never sent to stops with exit code 6 until
+  the user runs `envshare approve <id>` in their own terminal.
+- `trust`, `approve` and `unlock` are for the user, in their own terminal.
+
+## Commands an agent may run
+
+### `envshare doctor [--json]`
+Checks the OpenSSH version (8.1 or newer), the user's GitHub keys, whether the
+relay can be reached, file permissions, and the minimum CLI version this skill
+needs. Run it first.
+
+### `envshare whoami [--json]`
+GitHub username, device name, fingerprint and verification status.
+
+### `envshare keys <file>`
+Lists the variable names in a `.env` file. Never prints values. Use it instead
+of opening the file.
+
+### `envshare send <file> --to <user>[,<user>] [options]`
+
+| Option | Meaning |
+|---|---|
+| `--to <users>` | Comma-separated GitHub usernames. Only users the user named in the conversation |
+| `--dry-run` | Resolve recipients, devices and verification status without sending. Always run this first |
+| `--expires <duration>` | e.g. `2h`, `30m`, `3d`. Default 24h, maximum 7 days |
+| `--label <text>` | Optional label the recipient sees, such as `.env.staging`. The relay can see it too |
+| `--only K1,K2` | Send only these variables |
+| `--exclude K3` | Send everything except these. A name not in the file is an error |
+
+Each message burns after it is read. Report the message id and the expiry
+time to the user.
+
+### `envshare inbox [--json]`
+Waiting messages: id, sender, label, number of variables, size and time left.
+
+### `envshare pull [id] [--out <file>] (--merge | --overwrite) [--json]`
+Downloads, verifies, decrypts and writes. Shows a diff of key names first
+(`+` new, `~` changed, `=` same, `-` only in the existing file). New files
+are created with mode 0600.
+
+- `--merge` keeps local-only variables and the file's comments, rewrites
+  changed values in place and appends new ones. Prefer it.
+- `--overwrite` replaces the file. Ask the user first.
+- `--stdout` is refused in agent mode.
+
+### `envshare run [id] -- <command>`
+Decrypts into memory and starts `<command>` with the variables set. Nothing
+is written to disk. The command's own output can still print secrets (debug
+logs, crash dumps, `env` dumps), so do not run commands that echo the
+environment.
+
+### `envshare cancel <id>`
+Withdraws a message nobody has read yet. Only the sender can cancel.
+
+### `envshare device list`
+The user's own devices and their fingerprints.
+
+## Commands only the user runs
+
+Ask the user to run these in their own terminal. Never run them yourself.
+
+| Command | Purpose |
+|---|---|
+| `envshare init [--device-name <name>] [--ssh-key <path>]` | First-time setup: makes device keys and signs them with the user's GitHub SSH key |
+| `envshare unlock --ttl 1h` | Unlocks the identity for a limited time so agent commands work without a passphrase |
+| `envshare approve <id>` | Confirms a send to a new recipient after exit code 6 |
+| `envshare trust <user> [--fingerprint …]` | Confirms an unverified key, or re-pins after a key change. Needs the fingerprint compared out of band |
+| `envshare device revoke <name>` | Cuts off a lost or retired device |
+| `envshare config set relay <url>` | Points at a self-hosted relay |

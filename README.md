@@ -83,6 +83,35 @@ Rather not write secrets to disk at all?
 envshare run -- npm start              # decrypt into memory, launch, done
 ```
 
+## <img src="docs/assets/icons/bot.svg" width="26" height="26" align="top" alt=""> Works with your AI agent, without leaking to it
+
+Ask Claude Code, Codex, Cursor or Gemini CLI to *"send the staging env to
+kofi"* and it can, through the bundled [Agent Skill](skills/envshare/SKILL.md).
+The catch with agents: anything they read goes to a model provider. So the
+skill is built around one rule: **secret values never enter the agent's
+context.**
+
+```bash
+npx skills add qharny/envshare      # planned: installs the skill for your agent
+```
+
+The skill tells the agent what to do, and the CLI enforces the parts that
+matter, in case the agent ignores the skill or a malicious README tries to
+talk it out of it:
+
+| Guardrail | What it does |
+|---|---|
+| **Agent mode** | Turns on automatically without a TTY. Refuses `--stdout` and `--reveal`; JSON output carries key names only |
+| **`envshare keys`** | Lets the agent see *which* variables exist, never their values |
+| **`envshare unlock --ttl 1h`** | You unlock in your own terminal; the agent never sees a passphrase |
+| **New-recipient guard** | First send to someone new stops with exit code 6 until *you* run `envshare approve` |
+| **`send --dry-run`** | Shows exactly who will receive what before anything leaves the machine |
+| **`envshare run`** | Starts the app with secrets in memory, so nothing lands in the shell or on disk |
+
+<sub>This is defence in depth, not a sandbox: an agent with a shell could
+still open a <code>.env</code> file directly. The skill and these guardrails
+make that much less likely.</sub>
+
 ## <img src="docs/assets/icons/workflow.svg" width="26" height="26" align="top" alt=""> How it works
 
 ```mermaid
@@ -159,6 +188,8 @@ The crypto core isn't "it decrypts, ship it":
 - [x] **`envshare_core`**: keys, envelope format, attestations, `.env` parsing
 - [ ] **`envshare_cli`**: `init`, `send`, `pull`, `inbox`, `run`, `trust`, `doctor`
 - [ ] **`envshare_relay`**: shelf + PostgreSQL mailbox, Docker image for self-hosting
+- [ ] **Agent mode** in the CLI: `keys`, `unlock`, `approve`, exit code 6
+- [ ] **Agent Skill** published: `npx skills add qharny/envshare`
 - [ ] **Releases**: single binaries for macOS, Linux and Windows, plus Homebrew and Scoop
 
 ## <img src="docs/assets/icons/folder.svg" width="26" height="26" align="top" alt=""> Repository layout
@@ -169,6 +200,7 @@ envshare/
 │   ├── envshare_core/    # done:    pure-Dart crypto + formats (no dart:io)
 │   ├── envshare_cli/     # planned: the `envshare` command
 │   └── envshare_relay/   # planned: the mailbox server
+├── skills/envshare/      # draft:   Agent Skill (SKILL.md + references)
 └── docs/
     ├── DESIGN.md         # why: architecture, decisions, threat model
     └── PROTOCOL.md       # what: exact wire formats
