@@ -53,6 +53,8 @@ python3 "$root/tool/packaging/update_manifests.py" "$version" "$work/release/SHA
 python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); assert m["version"]==sys.argv[2] and len(m["architecture"]["64bit"]["hash"])==64' \
   "$work/out/bucket/envshare.json" "$version"
 grep -q "envshare-$version-macos-arm64.tar.gz" "$work/out/Formula/envshare.rb"
+grep -q 'license "MIT"' "$work/out/Formula/envshare.rb"
+grep -q '"license": "MIT"' "$work/out/bucket/envshare.json"
 if command -v ruby >/dev/null 2>&1; then ruby -c "$work/out/Formula/envshare.rb" >/dev/null; fi
 if python3 "$root/tool/packaging/update_manifests.py" "$version" /dev/null "$work/out2" 2>/dev/null; then
   echo "FAIL: manifests written without checksums" >&2

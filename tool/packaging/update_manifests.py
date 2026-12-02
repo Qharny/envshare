@@ -56,6 +56,7 @@ class Envshare < Formula
   desc "{DESCRIPTION}"
   homepage "{HOMEPAGE}"
   version "{version}"
+  license "MIT"
 
   on_macos do
     on_arm do
@@ -100,6 +101,7 @@ def scoop(version: str, assets: dict) -> str:
         "version": version,
         "description": DESCRIPTION,
         "homepage": HOMEPAGE,
+        "license": "MIT",
         "architecture": {"64bit": {"url": url(version, name), "hash": digest}},
         "bin": "envshare.exe",
         "checkver": {"github": HOMEPAGE},

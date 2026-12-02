@@ -11,6 +11,7 @@ They burn after reading. The server never sees a thing.
 
 [![CI](https://github.com/Qharny/envshare/actions/workflows/ci.yml/badge.svg)](https://github.com/Qharny/envshare/actions/workflows/ci.yml)
 ![Dart 3.6+](https://img.shields.io/badge/Dart-3.6%2B-0175C2?logo=dart&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Status: early development](https://img.shields.io/badge/status-early%20development-orange)
 ![Crypto: X25519 · XChaCha20 · Ed25519](https://img.shields.io/badge/crypto-X25519%20·%20XChaCha20%20·%20Ed25519-0f766e)
 
@@ -339,6 +340,12 @@ dry run that publishes nothing. Check a downloaded binary with:
 ```bash
 gh attestation verify envshare-0.1.0-linux-x64.tar.gz --repo Qharny/envshare
 ```
+
+
+## License
+
+[MIT](LICENSE). Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md)
+for the branch model (`main`, `dev`, `feat/<name>`) and how releases work.
 
 ---
 
