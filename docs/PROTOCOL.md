@@ -211,17 +211,18 @@ are stored as follows:
 ## 7. Relay request authentication
 
 ```text
-Authorization: envshare device=<id>, ts=<unix seconds>, sig=<base64>
+Authorization: envshare device=<id>, ts=<unix seconds>, nonce=<base64>, sig=<base64>
 ```
 
 `sig` is Ed25519 with context `envshare-request-v1` over
 
 ```text
-<METHOD>\n<path including query>\n<ts>\n<lowercase hex SHA-256 of body>
+<METHOD>\n<path including query>\n<ts>\n<nonce, base64>\n<lowercase hex SHA-256 of body>
 ```
 
-The relay rejects `|now − ts| > 300` seconds and remembers recent signatures
-to block replays.
+`nonce` is 16 random bytes, fresh for every request. The relay rejects
+`|now − ts| > 300` seconds and any signature it has already accepted (it
+remembers them for 11 minutes), so a captured request cannot be replayed.
 
 ## 8. `.env` syntax
 
@@ -277,6 +278,7 @@ The CLI maps these to exit codes 2, 3, 5, 4 and 4.
 | Device id in envelopes | Example shows 12 hex digits | The full 20-digit fingerprint | Same value as `devices.id`, and no shortened form to collide |
 | Signatures | "Ed25519 over …" | Context prefix on every signature (§2) | One key signs three kinds of message |
 | Request signing string | `method ‖ path ‖ ts ‖ SHA-256(body)` | Newline-separated, hex body hash | Plain concatenation is ambiguous (`/a1` + `23` = `/a` + `123`) |
+| Request nonce | Not specified | 16 random bytes in every signed request | Ed25519 is deterministic: without it, two identical requests in the same second have the same signature, and replay protection would reject a legitimate retry |
 | Send order | Encrypt payload, then wrap K | Wrap K first | Recipients are part of the header, and the header is the payload's aad |
 | Wrap aad | Not specified | id, github and device (§5.3) | A wrapped key cannot be moved to another entry or message |
 | Payload | `.env` contents | JSON name/value list with `kind` | Lets `--only`, diffs, merge and `run` work without re-parsing; room for other file types later |

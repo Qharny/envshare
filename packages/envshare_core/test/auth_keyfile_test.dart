@@ -38,6 +38,21 @@ void main() {
       await verify(parsed, now: testNow.add(const Duration(minutes: 5)));
     });
 
+    test('identical requests in the same second still differ (nonce)',
+        () async {
+      final a = await sign();
+      final b = await sign();
+      expect(a.signature, isNot(b.signature));
+      await verify(a);
+      await verify(b);
+      final swapped = RequestAuth(
+          deviceId: a.deviceId,
+          timestamp: a.timestamp,
+          nonce: b.nonce,
+          signature: a.signature);
+      expect(() => verify(swapped), throwsA(isA<VerificationException>()));
+    });
+
     test('rejects any change to method, path, body, time or key', () async {
       final a = await sign();
       final v = throwsA(isA<VerificationException>());
@@ -54,6 +69,8 @@ void main() {
         'Bearer abc',
         'envshare device=abc, ts=1, sig=x',
         'envshare device=4F2A91C37B0ED21588AF, ts=01, sig=${'A' * 86}==',
+        'envshare device=4F2A91C37B0ED21588AF, ts=1, sig=${'A' * 86}==',
+        'envshare device=4F2A91C37B0ED21588AF, ts=1, nonce=AA==, sig=${'A' * 86}==',
       ]) {
         expect(() => RequestAuth.parseHeader(bad),
             throwsA(isA<EnvshareFormatException>()));
