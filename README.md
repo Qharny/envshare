@@ -259,6 +259,30 @@ update [`docs/PROTOCOL.md`](docs/PROTOCOL.md) in the same change:
 pip install pynacl && python3 tool/reference_envelope.py > test/vectors/envelope_v1.json
 ```
 
+### CI and releases
+
+Every push and pull request runs
+[`ci.yml`](.github/workflows/ci.yml): formatting, analysis and tests on
+Linux, macOS and Windows; the relay against PostgreSQL; the CLI end to end
+against that relay; the Docker image; and the libsodium reference vector.
+
+To release, bump `version:` in `packages/envshare_cli/pubspec.yaml` and
+`cliVersion` in `packages/envshare_cli/lib/src/runner.dart`, then push a tag:
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+[`release.yml`](.github/workflows/release.yml) then builds the CLI for Linux
+(x64, arm64), macOS (Intel, Apple Silicon) and Windows. It publishes them with
+`SHA256SUMS` and signed build provenance, and pushes the relay image to
+`ghcr.io/qharny/envshare-relay`. Run it by hand from the Actions tab for a
+dry run that publishes nothing. Check a downloaded binary with:
+
+```bash
+gh attestation verify envshare-0.1.0-linux-x64.tar.gz --repo Qharny/envshare
+```
+
 ---
 
 <div align="center">

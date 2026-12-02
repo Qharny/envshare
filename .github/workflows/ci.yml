@@ -2,15 +2,27 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to the same branch or PR cancels the run in progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned so a new SDK release cannot change formatting or lints overnight.
+  # Bump deliberately, together with the Dockerfile's dart image.
+  DART_SDK: 3.14.2
+
 jobs:
   dart:
+    name: Dart (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -19,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: stable
+          sdk: ${{ env.DART_SDK }}
       - run: dart pub get
       - name: Check formatting
         run: dart format --output=none --set-exit-if-changed packages/
@@ -40,7 +52,7 @@ jobs:
         if: runner.os != 'Windows'
         working-directory: packages/envshare_cli
         run: dart test
-      - name: Build the binary
+      - name: Build the CLI binary
         working-directory: packages/envshare_cli
         shell: bash
         run: |
@@ -50,7 +62,9 @@ jobs:
   relay:
     # The relay against a real PostgreSQL, then the CLI end-to-end tests
     # against the relay on that database, then the Docker image.
+    name: Relay (PostgreSQL, Docker)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -69,7 +83,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: stable
+          sdk: ${{ env.DART_SDK }}
       - run: dart pub get
       - name: Relay tests (memory and PostgreSQL)
         working-directory: packages/envshare_relay
@@ -79,11 +93,22 @@ jobs:
         run: dart test test/real_relay_test.dart
       - name: Build the Docker image
         run: docker build -f packages/envshare_relay/Dockerfile -t envshare-relay:ci .
+      - name: Smoke-test the image
+        run: |
+          docker run -d --name relay -p 8080:8080 envshare-relay:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/healthz && exit 0
+            sleep 1
+          done
+          docker logs relay
+          exit 1
 
   reference-vector:
     # The committed vector must still be what the libsodium reference
     # implementation produces.
+    name: Reference vector (libsodium)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

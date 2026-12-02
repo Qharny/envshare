@@ -1,0 +1,14 @@
+# Weekly update PRs for the actions used in workflows and for Dart packages.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pub
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dart:
+        patterns: ['*']
