@@ -5,12 +5,15 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import 'services/github_keys.dart';
+import 'services/key_agent.dart';
+import 'tty.dart';
 import 'services/ssh_keygen.dart';
 
 /// Interactive input. Prompts go to stderr so that stdout stays clean for
 /// `--json` and `--stdout`.
 abstract class Terminal {
-  /// True when both stdin and stdout are terminals, i.e. a person is typing.
+  /// True when stdin is a terminal, i.e. a person is typing. Output may
+  /// still be piped (`envshare inbox --json | jq`).
   bool get interactive;
 
   /// Returns null at end of input.
@@ -22,7 +25,7 @@ abstract class Terminal {
 
 class StdioTerminal implements Terminal {
   @override
-  bool get interactive => stdin.hasTerminal && stdout.hasTerminal;
+  bool get interactive => isTerminal(0);
 
   @override
   String? prompt(String question) {
@@ -56,9 +59,11 @@ class CliEnvironment {
     required this.github,
     required this.ssh,
     DateTime Function()? clock,
+    KeyAgentLauncher? keyAgentLauncher,
     this.colors = false,
     this.isWindows = false,
-  }) : clock = clock ?? DateTime.now;
+  })  : clock = clock ?? DateTime.now,
+        keyAgentLauncher = keyAgentLauncher ?? ProcessKeyAgentLauncher();
 
   factory CliEnvironment.system() {
     final client = http.Client();
@@ -71,7 +76,7 @@ class CliEnvironment {
       httpClient: client,
       github: HttpGithubKeys(client),
       ssh: SshKeygen(),
-      colors: stdout.hasTerminal &&
+      colors: isTerminal(1) &&
           stdout.supportsAnsiEscapes &&
           !Platform.environment.containsKey('NO_COLOR'),
       isWindows: Platform.isWindows,
@@ -87,6 +92,7 @@ class CliEnvironment {
   final GithubKeySource github;
   final SshKeygen ssh;
   final DateTime Function() clock;
+  final KeyAgentLauncher keyAgentLauncher;
   final bool colors;
   final bool isWindows;
 
@@ -111,6 +117,9 @@ class CliEnvironment {
     if (xdg != null && xdg.isNotEmpty) return p.join(xdg, 'envshare');
     return p.join(vars['HOME'] ?? '.', '.config', 'envshare');
   }
+
+  /// The key agent's socket (see `envshare unlock`).
+  String get keyAgentSocket => p.join(configDir, 'agent.sock');
 
   String get homeDir =>
       vars['HOME'] ?? vars['USERPROFILE'] ?? Directory.current.path;

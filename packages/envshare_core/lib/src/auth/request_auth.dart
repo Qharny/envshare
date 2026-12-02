@@ -91,7 +91,7 @@ final class RequestAuth {
 
   /// Signs a request. [path] includes any query string, exactly as sent.
   static Future<RequestAuth> sign(
-    DeviceKeyPair keys, {
+    DeviceKeys keys, {
     required String method,
     required String path,
     List<int> body = const [],

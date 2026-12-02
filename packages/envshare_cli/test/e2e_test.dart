@@ -111,15 +111,8 @@ void main() {
 
     test('happy path: send, inbox, pull writes a 600 file, then it burns',
         () async {
-      final sent = await qharny.run([
-        'send',
-        '.env.staging',
-        '--to',
-        'kofi',
-        '--expires',
-        '4h',
-        '--json'
-      ]);
+      final sent = await qharny
+          .send(['.env.staging', '--to', 'kofi', '--expires', '4h', '--json']);
       expect(sent.code, 0, reason: '$sent');
       final id = jsonOf(sent)['id'] as String;
       expect(jsonOf(sent)['variables'], 3);
@@ -153,7 +146,7 @@ void main() {
 
     test('merge keeps local variables and comments', () async {
       kofi.writeFile('.env', '# mine\nLOCAL_ONLY=1\nDATABASE_URL=old\n');
-      await qharny.run(['send', '.env.staging', '--to', 'kofi']);
+      await qharny.send(['.env.staging', '--to', 'kofi']);
       final r = await kofi.run(['pull', '--merge', '--json']);
       expect(r.code, 0, reason: '$r');
       final changes = {
@@ -175,7 +168,7 @@ void main() {
     test('an existing file without --merge/--overwrite needs a choice',
         () async {
       kofi.writeFile('.env', 'A=1\n');
-      await qharny.run(['send', '.env.staging', '--to', 'kofi']);
+      await qharny.send(['.env.staging', '--to', 'kofi']);
       final r = await kofi.run(['pull']);
       expect(r.code, ExitCode.usage);
       expect(world.relay.messages, hasLength(1), reason: 'not burned');
@@ -186,20 +179,20 @@ void main() {
     });
 
     test('--only and --exclude, and a typo in --exclude is an error', () async {
-      final typo = await qharny.run(
-          ['send', '.env.staging', '--to', 'kofi', '--exclude', 'STRIPE_KYE']);
+      final typo = await qharny
+          .send(['.env.staging', '--to', 'kofi', '--exclude', 'STRIPE_KYE']);
       expect(typo.code, ExitCode.usage);
       expect(world.relay.messages, isEmpty);
 
-      await qharny.run(
-          ['send', '.env.staging', '--to', 'kofi', '--exclude', 'STRIPE_KEY']);
+      await qharny
+          .send(['.env.staging', '--to', 'kofi', '--exclude', 'STRIPE_KEY']);
       await kofi.run(['pull']);
       expect(DotenvDocument.parse(kofi.readFile('.env')).values.keys,
           ['APP_NAME', 'DATABASE_URL']);
     });
 
     test('run starts a command with the variables, writing nothing', () async {
-      await qharny.run(['send', '.env.staging', '--to', 'kofi']);
+      await qharny.send(['.env.staging', '--to', 'kofi']);
       final r = await kofi.run([
         'run',
         '--',
@@ -215,7 +208,7 @@ void main() {
 
     test('dry run shows recipients and sends nothing', () async {
       final r = await qharny
-          .run(['send', '.env.staging', '--to', 'kofi', '--dry-run', '--json']);
+          .send(['.env.staging', '--to', 'kofi', '--dry-run', '--json']);
       expect(r.code, 0, reason: '$r');
       final rec = (jsonOf(r)['recipients'] as List).single as Map;
       expect(rec['github'], 'kofi');
@@ -224,15 +217,15 @@ void main() {
     });
 
     test('cancel withdraws an unread message', () async {
-      final id = jsonOf(await qharny
-          .run(['send', '.env.staging', '--to', 'kofi', '--json']))['id'];
+      final id = jsonOf(
+          await qharny.send(['.env.staging', '--to', 'kofi', '--json']))['id'];
       expect((await qharny.run(['cancel', '$id'])).code, 0);
       expect((await kofi.run(['pull'])).code, ExitCode.notFound);
     });
 
     test('agent mode refuses --stdout and --reveal; a terminal allows it',
         () async {
-      await qharny.run(['send', '.env.staging', '--to', 'kofi']);
+      await qharny.send(['.env.staging', '--to', 'kofi']);
       final agent = await kofi.run(['pull', '--stdout']);
       expect(agent.code, ExitCode.needsHuman);
       expect(agent.out, isNot(contains('sk_test')));
@@ -254,7 +247,7 @@ void main() {
     test('several recipients and devices all receive', () async {
       final kofiDesktop = await world.person('kofi').init(device: 'desktop');
       final ama = await world.person('ama').init();
-      final r = await qharny.run(['send', '.env.staging', '--to', 'kofi,ama']);
+      final r = await qharny.send(['.env.staging', '--to', 'kofi,ama']);
       expect(r.code, 0, reason: '$r');
       for (final who in [kofi, kofiDesktop, ama]) {
         final pr = await who.run(['pull']);
@@ -273,8 +266,8 @@ void main() {
 
     test('relay tampers with the envelope: pull fails verification', () async {
       final id =
-          jsonOf(await qharny.run(['send', '.env', '--to', 'kofi', '--json']))[
-              'id'] as String;
+          jsonOf(await qharny.send(['.env', '--to', 'kofi', '--json']))['id']
+              as String;
       world.relay.tamper(id, (t) {
         final j = jsonDecode(t) as Map<String, Object?>;
         j['label'] = 'evil';
@@ -304,7 +297,7 @@ void main() {
       world.relay.injectDevice(evilId,
           Attestation(statementText: statement.toText(), sshSignature: sig));
 
-      final r = await qharny.run(['send', '.env', '--to', 'kofi', '--json']);
+      final r = await qharny.send(['.env', '--to', 'kofi', '--json']);
       expect(r.code, 0, reason: '$r');
       expect(r.err, contains('Ignored device $evilId'));
       final stored = world.relay.messages.values.single.envelope;
@@ -314,8 +307,8 @@ void main() {
 
     test('replayed message is rejected', () async {
       world.relay.keepAfterAck = true;
-      final id = jsonOf(
-          await qharny.run(['send', '.env', '--to', 'kofi', '--json']))['id'];
+      final id =
+          jsonOf(await qharny.send(['.env', '--to', 'kofi', '--json']))['id'];
       expect((await kofi.run(['pull', '$id'])).code, 0);
       final again = await kofi.run(['pull', '$id', '--overwrite']);
       expect(again.code, ExitCode.verification, reason: '$again');
@@ -324,32 +317,33 @@ void main() {
 
     test('a new device after the first exchange needs a person to confirm',
         () async {
-      expect((await qharny.run(['send', '.env', '--to', 'kofi'])).code, 0);
+      expect((await qharny.send(['.env', '--to', 'kofi'])).code, 0);
       await world.person('kofi').init(device: 'new-laptop');
 
-      final agent = await qharny.run(['send', '.env', '--to', 'kofi', '--yes']);
+      final agent =
+          await qharny.send(['.env', '--to', 'kofi', '--yes'], tty: false);
       expect(agent.code, ExitCode.needsHuman,
           reason: '--yes does not count in agent mode');
       expect(agent.err, contains('New device for kofi'));
 
-      final declined = await qharny.run(['send', '.env', '--to', 'kofi'],
+      final declined = await qharny.send(['.env', '--to', 'kofi'],
           tty: true, answers: ['n']);
       expect(declined.code, ExitCode.usage);
 
-      final ok = await qharny.run(['send', '.env', '--to', 'kofi'],
+      final ok = await qharny.send(['.env', '--to', 'kofi'],
           tty: true, answers: ['y']);
       expect(ok.code, 0, reason: '$ok');
       // Now pinned: no more questions.
-      final quiet = await qharny.run(['send', '.env', '--to', 'kofi']);
+      final quiet = await qharny.send(['.env', '--to', 'kofi'], tty: false);
       expect(quiet.code, 0, reason: '$quiet');
     });
 
     test('known_keys.json edited outside envshare is detected', () async {
-      await qharny.run(['send', '.env', '--to', 'kofi']);
+      await qharny.send(['.env', '--to', 'kofi']);
       final f = File(p.join(qharny.configDir, 'known_keys.json'));
       f.writeAsStringSync(
           f.readAsStringSync().replaceFirst('"laptop"', '"laptop "'));
-      final r = await qharny.run(['send', '.env', '--to', 'kofi']);
+      final r = await qharny.send(['.env', '--to', 'kofi']);
       expect(r.code, ExitCode.verification);
       expect(r.err, contains('changed outside envshare'));
     });
@@ -361,8 +355,7 @@ void main() {
       final ama = await world.person('ama', onGithub: false).init();
       qharny.writeFile('.env', staging);
 
-      final blocked =
-          await qharny.run(['send', '.env', '--to', 'ama', '--json']);
+      final blocked = await qharny.send(['.env', '--to', 'ama', '--json']);
       expect(blocked.code, ExitCode.needsHuman);
       final hint = (jsonOf(blocked)['error'] as Map)['hint'] as String;
       expect(hint, contains('envshare trust ama --fingerprint'));
@@ -380,7 +373,7 @@ void main() {
           await qharny.run(['trust', 'ama', '--fingerprint', fp], tty: true);
       expect(trusted.code, 0, reason: '$trusted');
 
-      expect((await qharny.run(['send', '.env', '--to', 'ama'])).code, 0);
+      expect((await qharny.send(['.env', '--to', 'ama'])).code, 0);
       // ama receives from a verified sender without questions.
       expect((await ama.run(['pull'])).code, 0);
     });
@@ -402,7 +395,7 @@ void main() {
           tty: true, answers: ['y']);
       expect(r.code, 0, reason: '$r');
 
-      final sent = await qharny.run(['send', '.env', '--to', 'kofi']);
+      final sent = await qharny.send(['.env', '--to', 'kofi']);
       expect(sent.code, 0, reason: '$sent');
       expect(
           world.relay.messages.values.single.envelope.recipients, hasLength(1));
@@ -431,7 +424,7 @@ void main() {
     test('unknown recipient', () async {
       final q = await world.person('qharny').init();
       q.writeFile('.env', staging);
-      final r = await q.run(['send', '.env', '--to', 'nobody-here']);
+      final r = await q.send(['.env', '--to', 'nobody-here']);
       expect(r.code, ExitCode.notFound);
     });
 

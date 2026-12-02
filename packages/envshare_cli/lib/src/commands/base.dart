@@ -40,7 +40,7 @@ abstract class EnvshareCommand extends Command<int> {
     return uri;
   }
 
-  RelayClient relay([DeviceKeyPair? keys]) =>
+  RelayClient relay([DeviceKeys? keys]) =>
       RelayClient(relayUrl, env.httpClient, keys: keys, clock: env.now);
 
   Future<Resolver> resolver(StoredIdentity me, RelayClient relay) async =>
@@ -51,12 +51,33 @@ abstract class EnvshareCommand extends Command<int> {
         known: await KnownKeys.load(env, me),
       );
 
+  /// Saves trust pins if they changed. Pins are signed with the device's
+  /// own key, which the key agent refuses to do on purpose, so with only the
+  /// agent available a person at a terminal is asked for the passphrase, and
+  /// in agent mode the pins stay as they were (the new-recipient guard has
+  /// already stopped any send that would need new ones).
+  Future<void> savePins(
+    KnownKeys known,
+    StoredIdentity me,
+    DeviceKeys keys,
+  ) async {
+    if (!known.dirty) return;
+    if (keys is DeviceKeyPair) return known.save(keys);
+    if (env.agentMode) {
+      ui.detail('Trust pins not updated: only the key agent is available.');
+      return;
+    }
+    ui.line('Remembering these keys needs your passphrase once.');
+    await known.save(await identities.unlockFull(me));
+  }
+
   /// Stops unless a person is at a terminal. For `trust`, `approve`,
-  /// `device revoke` and anything else an agent must never do itself.
-  void requireHuman(String command) {
+  /// `unlock`, `device revoke` and anything else an agent must never do
+  /// itself. [why] completes "… so only you can run it".
+  void requireHuman(String command, {String why = 'changes who you trust'}) {
     if (env.agentMode) {
       throw CliException.needsHuman(
-        '`$command` changes who you trust, so only you can run it.',
+        '`$command` $why, so only you can run it.',
         command: command,
       );
     }

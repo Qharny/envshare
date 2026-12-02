@@ -103,14 +103,16 @@ talk it out of it:
 |---|---|
 | **Agent mode** | Turns on automatically without a TTY. Refuses `--stdout` and `--reveal`; JSON output carries key names only |
 | **`envshare keys`** | Lets the agent see *which* variables exist, never their values |
-| **`envshare unlock --ttl 1h`** | You unlock in your own terminal; the agent never sees a passphrase |
-| **New-recipient guard** | First send to someone new stops with exit code 6 until *you* run `envshare approve` |
+| **`envshare unlock --ttl 1h`** | You unlock in your own terminal. A key agent holds the keys in memory, signs messages and decrypts, and never signs trust changes or revocations |
+| **New-recipient guard** | A first send to someone, or to a new device of theirs, stops with exit code 6 until *you* run `envshare approve <id>` |
 | **`send --dry-run`** | Shows exactly who will receive what before anything leaves the machine |
 | **`envshare run`** | Starts the app with secrets in memory, so nothing lands in the shell or on disk |
 
-<sub>This is defence in depth, not a sandbox: an agent with a shell could
-still open a <code>.env</code> file directly. The skill and these guardrails
-make that much less likely.</sub>
+<sub>This is defence in depth, not a sandbox. An agent with a shell can still
+open a <code>.env</code> file directly, or fake a terminal. With a
+passphrase on your identity, approving, trusting and revoking still need that
+passphrase, which the agent never has; without one, these guardrails are
+advice the CLI follows, not a lock.</sub>
 
 ## <img src="docs/assets/icons/workflow.svg" width="26" height="26" align="top" alt=""> How it works
 
@@ -189,7 +191,7 @@ The crypto core isn't "it decrypts, ship it":
 - [x] **`envshare_cli`**: `init`, `send`, `pull`, `inbox`, `run`, `cancel`, `keys`, `trust`, `device`, `doctor`, `config`
 - [x] **`envshare_relay`**: shelf + PostgreSQL mailbox, Docker image and Compose file for self-hosting
 - [x] **Agent mode** basics: no `--stdout`/`--reveal`, `--yes` cannot confirm risky steps, exit code 6
-- [ ] **Agent mode** remainder: `unlock`, `approve`, new-recipient guard
+- [x] **Agent mode** remainder: `unlock` (key agent), `approve`, new-recipient guard
 - [ ] **Agent Skill** published: `npx skills add qharny/envshare`
 - [ ] **Releases**: single binaries for macOS, Linux and Windows, plus Homebrew and Scoop
 

@@ -111,7 +111,7 @@ class SendCommand extends EnvshareCommand {
     }
 
     // 3. Decide, per user, whether sending is safe.
-    final rerun = 'envshare send ${argResults!.arguments.join(' ')}';
+    final needApproval = <String, String>{}; // user -> why
     for (final u in users) {
       requireDevices(u);
       if (u.trusted.isEmpty) {
@@ -138,11 +138,30 @@ class SendCommand extends EnvshareCommand {
         }
         env.err.writeln('  A new laptop explains this, but so would a '
             'hijacked GitHub account. Check with ${u.github} directly.');
-        if (!confirmRisk('Send to ${u.github}\'s new device(s) anyway?',
-            rerun: rerun)) {
+        if (env.agentMode) {
+          needApproval[u.github] = 'has new or changed devices';
+        } else if (!confirmRisk('Send to ${u.github}\'s new device(s) anyway?',
+            rerun: 'envshare send ${argResults!.arguments.join(' ')}')) {
           return ExitCode.usage;
         }
+      } else if (env.agentMode && u.firstContact) {
+        // New-recipient guard (design doc, "Agent skill"): an agent may only
+        // send to people you have already exchanged secrets with.
+        needApproval[u.github] = 'has never received secrets from you';
       }
+    }
+    if (needApproval.isNotEmpty) {
+      final id = await PendingApprovals(env).add(
+        label: label,
+        users: needApproval.keys.toList(),
+        reason:
+            needApproval.entries.map((e) => '${e.key} ${e.value}').join('; '),
+      );
+      throw CliException.needsHuman(
+        'Not sent: ${needApproval.entries.map((e) => '${e.key} ${e.value}').join('; ')}. '
+        'Only you can approve who an agent sends secrets to.',
+        command: 'envshare approve $id',
+      );
     }
 
     // 4. Seal, upload, pin.
@@ -167,7 +186,7 @@ class SendCommand extends EnvshareCommand {
         Resolver.pinsFor(u, env.now(), existing: res.known.devicesOf(u.github)),
       );
     }
-    await res.known.save(keys);
+    await savePins(res.known, me, keys);
 
     final expiresIn = formatDuration(envelope.expires.difference(env.now()));
     if (jsonOutput) {
@@ -263,20 +282,24 @@ class InboxCommand extends EnvshareCommand {
 
 class _Received {
   _Received(this.opened, this.sender, this.senderDevice, this.client, this.seen,
-      this.resolver, this.keys);
+      this.resolver, this.keys, this.me);
   final OpenedEnvelope opened;
   final ResolvedUser sender;
   final ResolvedDevice senderDevice;
   final RelayClient client;
   final SeenMessages seen;
   final Resolver resolver;
-  final DeviceKeyPair keys;
+  final DeviceKeys keys;
+  final StoredIdentity me;
 
   Envelope get envelope => opened.envelope;
 
   /// Burn after read: tell the relay to delete it, remember the id, and pin
   /// the sender's devices.
-  Future<void> finish(DateTime now) async {
+  Future<void> finish(
+    DateTime now,
+    Future<void> Function(KnownKeys, StoredIdentity, DeviceKeys) savePins,
+  ) async {
     await client.ack(envelope.id);
     await seen.add(envelope.id, envelope.expires);
     resolver.known.pinAll(
@@ -284,7 +307,7 @@ class _Received {
       Resolver.pinsFor(sender, now,
           existing: resolver.known.devicesOf(sender.github)),
     );
-    await resolver.known.save(keys);
+    await savePins(resolver.known, me, keys);
   }
 }
 
@@ -363,7 +386,7 @@ mixin _Receiver on EnvshareCommand {
       senderKeys: device.keys,
       now: env.now(),
     );
-    return _Received(opened, sender, device, client, seen, res, keys);
+    return _Received(opened, sender, device, client, seen, res, keys, me);
   }
 
   String senderLine(_Received r) {
@@ -433,7 +456,7 @@ class PullCommand extends EnvshareCommand with _Receiver {
 
     if (mode == 'stdout') {
       env.out.write(serializeDotenv(payload.entries));
-      await r.finish(env.now());
+      await r.finish(env.now(), savePins);
       return ExitCode.ok;
     }
 
@@ -486,7 +509,7 @@ class PullCommand extends EnvshareCommand with _Receiver {
         ? existing!.merge(payload.asMap)
         : serializeDotenv(payload.entries);
     await writePrivateFile(out, text);
-    await r.finish(env.now());
+    await r.finish(env.now(), savePins);
     final ignored = await _ensureGitignored(out);
 
     final shown = p.relative(out, from: env.cwd);
@@ -585,7 +608,7 @@ class RunCommand extends EnvshareCommand with _Receiver {
     final r = await receive(before.isEmpty ? null : before.single,
         rerun: 'envshare run ${raw.join(' ')}');
     ui.line(senderLine(r));
-    await r.finish(env.now());
+    await r.finish(env.now(), savePins);
 
     final Process proc;
     try {

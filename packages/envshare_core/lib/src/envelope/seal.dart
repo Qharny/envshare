@@ -63,7 +63,7 @@ Future<Uint8List> _wrapKey(
 /// padded payload sealed under K with SHA-256(header) as associated data;
 /// Ed25519 signature over everything.
 Future<Envelope> sealEnvelope({
-  required DeviceKeyPair sender,
+  required DeviceKeys sender,
   required String senderGithub,
   required List<RecipientDevice> recipients,
   required Payload payload,
@@ -178,7 +178,7 @@ final class OpenedEnvelope {
 /// state and is the caller's job.
 Future<OpenedEnvelope> openEnvelope(
   Envelope envelope, {
-  required DeviceKeyPair recipient,
+  required DeviceKeys recipient,
   required String recipientGithub,
   required PublicDeviceKeys senderKeys,
   DateTime? now,

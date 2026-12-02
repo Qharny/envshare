@@ -86,15 +86,8 @@ void main() {
     final doctor = await qharny.run(['doctor', '--json']);
     expect(doctor.code, 0, reason: '$doctor');
 
-    final sent = await qharny.run([
-      'send',
-      '.env.staging',
-      '--to',
-      'kofi,ama',
-      '--expires',
-      '2h',
-      '--json'
-    ]);
+    final sent = await qharny.send(
+        ['.env.staging', '--to', 'kofi,ama', '--expires', '2h', '--json']);
     expect(sent.code, 0, reason: '$sent');
     final id = jsonOf(sent)['id'] as String;
 
@@ -115,14 +108,14 @@ void main() {
     final kofi = await world.person('kofi').init();
     qharny.writeFile('.env', dotenv);
 
-    await qharny.run(['send', '.env', '--to', 'kofi']);
+    await qharny.send(['.env', '--to', 'kofi']);
     final r = await kofi
         .run(['run', '--', 'sh', '-c', r'printf %s "$APP_NAME" > out']);
     expect(r.code, 0, reason: '$r');
     expect(kofi.readFile('out'), 'pocket-spend');
 
-    final id = jsonOf(
-        await qharny.run(['send', '.env', '--to', 'kofi', '--json']))['id'];
+    final id =
+        jsonOf(await qharny.send(['.env', '--to', 'kofi', '--json']))['id'];
     expect((await kofi.run(['cancel', '$id'])).code, ExitCode.verification,
         reason: 'only the sender can cancel');
     expect((await qharny.run(['cancel', '$id'])).code, 0);
@@ -147,13 +140,13 @@ void main() {
         answers: ['y']);
     expect(bySsh.code, 0, reason: '$bySsh');
 
-    final list = jsonOf(await qharny
-        .run(['send', '.env', '--to', 'kofi', '--dry-run', '--json']));
+    final list = jsonOf(
+        await qharny.send(['.env', '--to', 'kofi', '--dry-run', '--json']));
     final devices =
         ((list['recipients'] as List).single as Map)['devices'] as List;
     expect(devices.map((d) => (d as Map)['name']), ['laptop']);
 
-    expect((await qharny.run(['send', '.env', '--to', 'kofi'])).code, 0);
+    expect((await qharny.send(['.env', '--to', 'kofi'])).code, 0);
     expect((await old.run(['inbox'])).code, ExitCode.verification,
         reason: 'the relay refuses revoked devices');
     expect((await older.run(['inbox'])).code, ExitCode.verification);
@@ -165,15 +158,15 @@ void main() {
     final qharny = await world.person('qharny').init();
     final ama = await world.person('ama', onGithub: false).init();
     qharny.writeFile('.env', dotenv);
-    expect((await qharny.run(['send', '.env', '--to', 'ama'])).code,
-        ExitCode.needsHuman);
+    expect(
+        (await qharny.send(['.env', '--to', 'ama'])).code, ExitCode.needsHuman);
     final fp =
         jsonOf(await ama.run(['whoami', '--json']))['fingerprint'] as String;
     expect(
         (await qharny.run(['trust', 'ama', '--fingerprint', fp], tty: true))
             .code,
         0);
-    expect((await qharny.run(['send', '.env', '--to', 'ama'])).code, 0);
+    expect((await qharny.send(['.env', '--to', 'ama'])).code, 0);
     expect((await ama.run(['pull'])).code, 0);
   });
 }

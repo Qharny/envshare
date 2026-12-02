@@ -18,9 +18,16 @@ Agent mode is on when `ENVSHARE_AGENT=1` is set or there is no TTY, which is
 normally the case for commands an agent runs. In agent mode:
 
 - `--stdout` and `--reveal` are refused.
-- Sending to someone this user has never sent to stops with exit code 6 until
-  the user runs `envshare approve <id>` in their own terminal.
-- `trust`, `approve` and `unlock` are for the user, in their own terminal.
+- Sending to someone this user has never sent to, or to a device that is new
+  since the last exchange, stops with exit code 6 and a hint like
+  `envshare approve 3F9A21C4`. Pass that command on; once the user has run
+  it, run the same send again.
+- `--yes` does not answer safety questions.
+- A passphrase-protected identity works only while the user has run
+  `envshare unlock`. Otherwise commands stop with exit code 6 and the hint
+  `envshare unlock`.
+- `trust`, `approve`, `unlock` and `device revoke` are for the user, in their
+  own terminal.
 
 ## Commands an agent may run
 
@@ -73,6 +80,13 @@ environment.
 ### `envshare cancel <id>`
 Withdraws a message nobody has read yet. Only the sender can cancel.
 
+### `envshare approve` (no id)
+Lists sends waiting for the user's approval. Listing is fine; approving is
+not yours to do.
+
+### `envshare lock`
+Stops the key agent early. Fine to run when the user asks.
+
 ### `envshare device list`
 The user's own devices and their fingerprints.
 
@@ -83,8 +97,8 @@ Ask the user to run these in their own terminal. Never run them yourself.
 | Command | Purpose |
 |---|---|
 | `envshare init [--device-name <name>] [--ssh-key <path>]` | First-time setup: makes device keys and signs them with the user's GitHub SSH key |
-| `envshare unlock --ttl 1h` | Unlocks the identity for a limited time so agent commands work without a passphrase |
-| `envshare approve <id>` | Confirms a send to a new recipient after exit code 6 |
+| `envshare unlock [--ttl 1h]` | Starts a key agent (up to 12h) so commands work without a passphrase. The keys stay in that agent |
+| `envshare approve <id>` | Shows who a stopped send would go to and, if the user agrees, allows it |
 | `envshare trust <user> [--fingerprint …]` | Confirms an unverified key, or re-pins after a key change. Needs the fingerprint compared out of band |
 | `envshare device revoke <name>` | Cuts off a lost or retired device |
 | `envshare config set relay <url>` | Points at a self-hosted relay |

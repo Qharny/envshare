@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:envshare_core/envshare_core.dart';
 import 'package:path/path.dart' as p;
@@ -7,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../environment.dart';
 import '../exit_codes.dart';
 import '../util.dart';
+import 'key_agent.dart';
 
 // ---------------------------------------------------------------------------
 // config.json
@@ -138,35 +140,49 @@ class IdentityStore {
     );
   }
 
-  /// Decrypts the private keys, asking for the passphrase if needed. In agent
-  /// mode a locked identity is a "needs a human" stop: the agent must never
-  /// handle the passphrase.
-  Future<DeviceKeyPair> unlock(StoredIdentity id) async {
-    String? passphrase;
-    if (id.needsPassphrase) {
-      if (env.agentMode) {
-        throw CliException.needsHuman(
-          'Your envshare identity is passphrase-protected, and passphrases '
-          'are never typed through an agent or script.',
-          command: 'the same envshare command',
-        );
+  /// Keys for protocol operations: the private keys if there is no
+  /// passphrase, else the key agent if `envshare unlock` is active, else the
+  /// passphrase from the terminal. In agent mode a locked identity is a
+  /// "needs a human" stop: an agent must never handle the passphrase.
+  Future<DeviceKeys> unlock(StoredIdentity id) async {
+    if (!id.needsPassphrase) return _open(id, null);
+    final agent =
+        await KeyAgentClient(env.keyAgentSocket).keysFor(id.publicKeys);
+    if (agent != null) return agent;
+    if (env.agentMode) {
+      throw CliException.needsHuman(
+        'Your envshare identity is locked, and passphrases are never typed '
+        'through an agent or script.',
+        command: 'envshare unlock',
+      );
+    }
+    return unlockFull(id);
+  }
+
+  /// The private keys themselves, asking for the passphrase if needed. For
+  /// operations the key agent refuses on purpose: changing trust pins,
+  /// revoking devices and starting the agent.
+  Future<DeviceKeyPair> unlockFull(StoredIdentity id) async {
+    if (!id.needsPassphrase) return _open(id, null);
+    if (env.agentMode) {
+      throw CliException.needsHuman(
+        'This needs your passphrase, which is never typed through an agent '
+        'or script.',
+        command: 'the same envshare command',
+      );
+    }
+    for (var attempt = 1;; attempt++) {
+      final passphrase = env.terminal.promptSecret('envshare passphrase: ');
+      if (passphrase == null) {
+        throw CliException.usage('No passphrase given.');
       }
-      for (var attempt = 1;; attempt++) {
-        passphrase = env.terminal.promptSecret('envshare passphrase: ');
-        if (passphrase == null) {
-          throw CliException.usage('No passphrase given.');
-        }
-        try {
-          return await _open(id, passphrase);
-        } on DecryptionException {
-          if (attempt == 3) {
-            throw CliException.usage('Wrong passphrase.');
-          }
-          env.err.writeln('Wrong passphrase, try again.');
-        }
+      try {
+        return await _open(id, passphrase);
+      } on DecryptionException {
+        if (attempt == 3) throw CliException.usage('Wrong passphrase.');
+        env.err.writeln('Wrong passphrase, try again.');
       }
     }
-    return _open(id, null);
   }
 
   Future<DeviceKeyPair> _open(StoredIdentity id, String? passphrase) async {
@@ -274,12 +290,25 @@ class KnownKeys {
   Map<String, PinnedDevice> devicesOf(String github) =>
       Map.unmodifiable(_users[github] ?? {});
 
-  /// Replaces everything pinned for [github] with [devices].
-  void pinAll(String github, Map<String, PinnedDevice> devices) =>
-      _users[github] = Map.of(devices);
+  var _dirty = false;
 
-  void pin(String github, String deviceId, PinnedDevice device) =>
-      (_users[github] ??= {})[deviceId] = device;
+  /// Whether anything changed since loading.
+  bool get dirty => _dirty;
+
+  /// Replaces everything pinned for [github] with [devices].
+  void pinAll(String github, Map<String, PinnedDevice> devices) {
+    final before = _users[github] ?? const {};
+    final same = before.length == devices.length &&
+        devices.entries.every((e) =>
+            before[e.key] != null && before[e.key]!.keys.sameAs(e.value.keys));
+    if (!same) _dirty = true;
+    _users[github] = Map.of(devices);
+  }
+
+  void pin(String github, String deviceId, PinnedDevice device) {
+    _dirty = true;
+    (_users[github] ??= {})[deviceId] = device;
+  }
 
   Future<void> save(DeviceKeyPair keys) async {
     final body = {
@@ -333,5 +362,78 @@ class SeenMessages {
       )
       ..[id] = formatTimestamp(expires);
     await writePrivateFile(path, jsonEncode(m));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// approvals.json
+// ---------------------------------------------------------------------------
+
+/// Sends that the new-recipient guard stopped in agent mode, waiting for the
+/// user to run `envshare approve <id>` in their own terminal. A record is
+/// only a request: `approve` resolves everyone again and shows the person
+/// what they are approving. Records expire after an hour.
+class PendingApprovals {
+  PendingApprovals(this.env) : path = p.join(env.configDir, 'approvals.json');
+
+  final CliEnvironment env;
+  final String path;
+  static const ttl = Duration(hours: 1);
+
+  Map<String, Map<String, Object?>> _read() {
+    final f = File(path);
+    if (!f.existsSync()) return {};
+    final Object? j;
+    try {
+      j = jsonDecode(f.readAsStringSync());
+    } on FormatException {
+      return {};
+    }
+    if (j is! Map<String, Object?>) return {};
+    final now = env.now();
+    return {
+      for (final e in j.entries)
+        if (e.value is Map<String, Object?> &&
+            now.difference(DateTime.parse(
+                    (e.value as Map<String, Object?>)['created'] as String)) <
+                ttl)
+          e.key: e.value as Map<String, Object?>,
+    };
+  }
+
+  Future<void> _write(Map<String, Map<String, Object?>> all) async {
+    await Directory(env.configDir).create(recursive: true);
+    await writePrivateFile(
+        path, const JsonEncoder.withIndent('  ').convert(all));
+  }
+
+  Map<String, Map<String, Object?>> list() => _read();
+
+  Map<String, Object?>? get(String id) => _read()[id.toUpperCase()];
+
+  Future<String> add({
+    required String label,
+    required List<String> users,
+    required String reason,
+  }) async {
+    final id = Random.secure()
+        .nextInt(1 << 32)
+        .toRadixString(16)
+        .padLeft(8, '0')
+        .toUpperCase();
+    final all = _read()
+      ..[id] = {
+        'created': env.now().toIso8601String(),
+        'label': label,
+        'users': users,
+        'reason': reason,
+      };
+    await _write(all);
+    return id;
+  }
+
+  Future<void> remove(String id) async {
+    final all = _read()..remove(id.toUpperCase());
+    await _write(all);
   }
 }

@@ -12,6 +12,7 @@ export 'src/crypto/primitives.dart' show sha256;
 export 'src/crypto/keys.dart'
     show
         DeviceKeyPair,
+        DeviceKeys,
         Fingerprint,
         PublicDeviceKeys,
         SigningContext,

@@ -41,6 +41,22 @@ class FakeTerminal implements Terminal {
   String? promptSecret(String question) => prompt(question);
 }
 
+/// Runs key agents inside the test process instead of detaching one.
+class InProcessKeyAgents implements KeyAgentLauncher {
+  final servers = <KeyAgentServer>[];
+
+  @override
+  Future<void> launch(
+          String socketPath, DeviceKeyPair keys, Duration ttl) async =>
+      servers.add(await KeyAgentServer.start(socketPath, keys, ttl));
+
+  Future<void> stopAll() async {
+    for (final s in servers) {
+      await s.stop();
+    }
+  }
+}
+
 class CliResult {
   CliResult(this.code, this.out, this.err, this.prompts);
   final int code;
@@ -84,10 +100,12 @@ class World {
   /// The fake relay; only for worlds made with [create].
   FakeRelay get relay => _fake ?? (throw StateError('not a fake relay'));
   final FakeGithub github;
+  final keyAgents = InProcessKeyAgents();
   final _http = http.Client();
   var _n = 0;
 
   Future<void> dispose() async {
+    await keyAgents.stopAll();
     _http.close();
     await _closeRelay();
     await root.delete(recursive: true);
@@ -134,6 +152,7 @@ class World {
         httpClient: _http,
         github: github,
         ssh: SshKeygen(),
+        keyAgentLauncher: keyAgents,
       );
 }
 
@@ -166,6 +185,17 @@ class Person {
     );
     return CliResult(code, out.toString(), err.toString(), terminal.prompts);
   }
+
+  /// `envshare send <args>` as a person at a terminal, who may send to
+  /// someone for the first time. Agents (no terminal) hit the new-recipient
+  /// guard; pass `tty: false` to test that.
+  Future<CliResult> send(
+    List<String> args, {
+    bool tty = true,
+    List<String> answers = const [],
+    Map<String, String> vars = const {},
+  }) =>
+      run(['send', ...args], tty: tty, answers: answers, vars: vars);
 
   Future<Person> init({String? device}) async {
     final r = await run([

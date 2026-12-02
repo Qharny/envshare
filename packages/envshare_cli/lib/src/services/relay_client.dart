@@ -68,7 +68,7 @@ class RelayClient {
 
   final Uri baseUrl;
   final http.Client _http;
-  final DeviceKeyPair? keys;
+  final DeviceKeys? keys;
   final DateTime Function() _clock;
 
   Future<void> registerDevice(Attestation attestation) async {

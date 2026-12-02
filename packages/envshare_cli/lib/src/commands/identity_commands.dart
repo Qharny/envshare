@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../environment.dart';
 import '../exit_codes.dart';
 import '../runner.dart' show cliVersion;
+import '../services/key_agent.dart';
 import '../services/resolver.dart';
 import '../services/stores.dart';
 import '../util.dart';
@@ -150,7 +151,8 @@ class TrustCommand extends EnvshareCommand {
     final resolved = await res.resolve(user);
     requireDevices(resolved);
     final fpText = argResults!['fingerprint'] as String?;
-    final keys = await identities.unlock(me);
+    // Pins are signed with the device key itself; the key agent refuses that.
+    final keys = await identities.unlockFull(me);
 
     if (fpText != null) {
       final fp = Fingerprint.parse(fpText);
@@ -263,7 +265,8 @@ class _DeviceRevoke extends EnvshareCommand {
   @override
   Future<int> run() async {
     final target = restArgs(min: 1, max: 1).single;
-    requireHuman('envshare device revoke $target');
+    requireHuman('envshare device revoke $target',
+        why: 'cuts a device off for good');
     final me = identities.load();
     final myId = await me.deviceId();
     final self = await (await resolver(me, relay())).resolve(me.github);
@@ -318,7 +321,9 @@ class _DeviceRevoke extends EnvshareCommand {
         revokedBy: DeviceRevocationSigner(myId),
         created: env.now(),
       );
-      signature = await statement.signWithDevice(await identities.unlock(me));
+      // The key agent refuses to sign revocations, so this needs the keys.
+      signature =
+          await statement.signWithDevice(await identities.unlockFull(me));
     }
     await relay().revoke(statement, signature);
     ui.success('Revoked "${d.name}" (${d.display})');
@@ -371,6 +376,17 @@ class DoctorCommand extends EnvshareCommand {
             'ok',
             '${me.github} · ${me.deviceName} · ${fp.display}'
                 '${me.needsPassphrase ? '' : ' · no passphrase'}');
+        if (me.needsPassphrase) {
+          final agent =
+              await KeyAgentClient(env.keyAgentSocket).keysFor(me.publicKeys);
+          add(
+            'key_agent',
+            agent == null ? 'warn' : 'ok',
+            agent == null
+                ? 'locked; agents need you to run envshare unlock first'
+                : 'unlocked until ${agent.expires.toIso8601String()}',
+          );
+        }
         final bits = permissionBits(identities.path);
         if (bits != null) {
           add(

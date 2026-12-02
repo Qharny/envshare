@@ -99,7 +99,7 @@ final class RevocationStatement {
 
   /// Signs as a device. The signing device must be the one named in
   /// `revoked-by`.
-  Future<String> signWithDevice(DeviceKeyPair keys) async {
+  Future<String> signWithDevice(DeviceKeys keys) async {
     final signer = revokedBy;
     if (signer is! DeviceRevocationSigner ||
         (await keys.fingerprint()).id != signer.deviceId) {

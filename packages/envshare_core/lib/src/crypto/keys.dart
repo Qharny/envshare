@@ -76,9 +76,25 @@ final class Fingerprint {
   String toString() => display;
 }
 
+/// What protocol code needs from a device: its public keys, Ed25519
+/// signatures and X25519 agreement. [DeviceKeyPair] holds the private keys in
+/// this process; the CLI's key agent implements it without them.
+abstract interface class DeviceKeys {
+  PublicDeviceKeys get publicKeys;
+
+  Future<Fingerprint> fingerprint();
+
+  /// Raw Ed25519 signature. Callers must prefix a domain-separation context;
+  /// use the protocol helpers instead of calling this directly.
+  Future<Uint8List> signRaw(List<int> message);
+
+  /// X25519 with this device's receiving key.
+  Future<Uint8List> agree(List<int> remotePublic);
+}
+
 /// A device's private keys. The CLI stores [toJson] inside the
 /// passphrase-protected identity file (see `KeyFile`).
-final class DeviceKeyPair {
+final class DeviceKeyPair implements DeviceKeys {
   DeviceKeyPair._(this._ed25519Seed, this._x25519Private, this.publicKeys);
 
   /// Generates fresh keys from the system's secure random source.
@@ -100,16 +116,17 @@ final class DeviceKeyPair {
 
   final Uint8List _ed25519Seed;
   final Uint8List _x25519Private;
+  @override
   final PublicDeviceKeys publicKeys;
 
+  @override
   Future<Fingerprint> fingerprint() => publicKeys.fingerprint();
 
-  /// Raw Ed25519 signature. Callers must prefix a domain-separation context;
-  /// use the protocol helpers instead of calling this directly.
+  @override
   Future<Uint8List> signRaw(List<int> message) =>
       ed25519Sign(_ed25519Seed, message);
 
-  /// X25519 with this device's receiving key.
+  @override
   Future<Uint8List> agree(List<int> remotePublic) =>
       x25519(_x25519Private, remotePublic);
 
@@ -154,7 +171,7 @@ Uint8List contextMessage(String context, List<int> message) => concatBytes([
     ]);
 
 Future<Uint8List> signWithContext(
-  DeviceKeyPair keys,
+  DeviceKeys keys,
   String context,
   List<int> message,
 ) =>
