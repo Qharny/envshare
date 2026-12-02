@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Independent reference implementation of envshare envelope v1 sealing.
+
+Written from docs/PROTOCOL.md using libsodium (PyNaCl) and the Python
+standard library, sharing no code with the Dart implementation. It writes
+test/vectors/envelope_v1.json; test/vectors_test.dart checks that the Dart
+code produces byte-identical output from the same inputs and can open it.
+
+Regenerate (only when the protocol changes on purpose):
+
+    pip install pynacl
+    python3 tool/reference_envelope.py > test/vectors/envelope_v1.json
+"""
+
+import base64
+import calendar
+import hashlib
+import hmac
+import json
+import sys
+
+from nacl.bindings import (
+    crypto_aead_xchacha20poly1305_ietf_encrypt as xchacha_encrypt,
+    crypto_scalarmult,
+    crypto_scalarmult_base,
+)
+from nacl.signing import SigningKey
+
+
+def b64(b: bytes) -> str:
+    return base64.b64encode(b).decode()
+
+
+def canonical(obj) -> str:
+    # Matches the JCS subset in PROTOCOL.md for ASCII keys and BMP strings.
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def sha256(b: bytes) -> bytes:
+    return hashlib.sha256(b).digest()
+
+
+def hkdf_sha256(ikm: bytes, salt: bytes, info: bytes, length: int = 32) -> bytes:
+    prk = hmac.new(salt, ikm, hashlib.sha256).digest()
+    out, t, i = b"", b"", 1
+    while len(out) < length:
+        t = hmac.new(prk, t + info + bytes([i]), hashlib.sha256).digest()
+        out += t
+        i += 1
+    return out[:length]
+
+
+def pad(data: bytes, block: int = 256) -> bytes:
+    total = (len(data) // block + 1) * block
+    return data + b"\x80" + b"\x00" * (total - len(data) - 1)
+
+
+CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+
+def ulid(ms: int, rand: bytes) -> str:
+    n = int.from_bytes(ms.to_bytes(6, "big") + rand, "big")
+    return "".join(CROCKFORD[(n >> (5 * (25 - i))) & 31] for i in range(26))
+
+
+def ts(epoch: int) -> str:
+    import time
+
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
+
+
+class Device:
+    def __init__(self, github: str, ed_seed: bytes, x_priv: bytes):
+        self.github = github
+        self.ed_seed = ed_seed
+        self.x_priv = x_priv
+        self.signing = SigningKey(ed_seed)
+        self.ed_pub = bytes(self.signing.verify_key)
+        self.x_pub = crypto_scalarmult_base(x_priv)
+        self.id = sha256(self.ed_pub + self.x_pub)[:10].hex().upper()
+
+    def describe(self):
+        return {
+            "github": self.github,
+            "ed25519_seed": self.ed_seed.hex(),
+            "x25519_private": self.x_priv.hex(),
+            "ed25519_public": self.ed_pub.hex(),
+            "x25519_public": self.x_pub.hex(),
+            "device_id": self.id,
+        }
+
+
+def main():
+    sender = Device("qharny", bytes([0x11] * 32), bytes([0x12] * 32))
+    recipients = [
+        Device("kofi", bytes([0x21] * 32), bytes([0x22] * 32)),
+        Device("kofi", bytes([0x31] * 32), bytes([0x32] * 32)),
+        Device("ama", bytes([0x41] * 32), bytes([0x42] * 32)),
+    ]
+    eph_priv = bytes([0x51] * 32)
+    content_key = bytes([0x61] * 32)
+    payload_nonce = bytes([0x71] * 24)
+    wrap_nonces = [bytes([0x81 + i] * 24) for i in range(len(recipients))]
+    ulid_rand = bytes([0x91] * 10)
+    created = calendar.timegm((2026, 12, 2, 7, 10, 0))
+    ttl = 4 * 3600
+    label = "pocket-spend/.env.staging"
+    entries = [
+        ["APP_NAME", "pocket-spend"],
+        ["DATABASE_URL", "postgres://u:p@db.example.com:5432/app"],
+        ["STRIPE_KEY", "sk_test_abc123"],
+    ]
+
+    msg_id = ulid(created * 1000, ulid_rand)
+    epk = crypto_scalarmult_base(eph_priv)
+
+    recipient_entries, wrap_keys = [], []
+    for dev, nonce in zip(recipients, wrap_nonces):
+        shared = crypto_scalarmult(eph_priv, dev.x_pub)
+        wrap_key = hkdf_sha256(shared, epk + dev.x_pub, b"envshare-v1-wrap")
+        wrap_keys.append(wrap_key.hex())
+        aad = f"envshare-v1-wrap\n{msg_id}\n{dev.github}\n{dev.id}".encode()
+        wrapped = xchacha_encrypt(content_key, aad, nonce, wrap_key)
+        recipient_entries.append(
+            {"github": dev.github, "device": dev.id, "nonce": b64(nonce), "wrapped_key": b64(wrapped)}
+        )
+
+    header = {
+        "v": 1,
+        "id": msg_id,
+        "from": {"github": sender.github, "device": sender.id},
+        "created": ts(created),
+        "expires": ts(created + ttl),
+        "label": label,
+        "epk": b64(epk),
+        "recipients": recipient_entries,
+        "nonce": b64(payload_nonce),
+    }
+    header_hash = sha256(canonical(header).encode())
+    payload = canonical({"kind": "dotenv", "entries": entries}).encode()
+    ciphertext = xchacha_encrypt(pad(payload), header_hash, payload_nonce, content_key)
+
+    signed = dict(header, ciphertext=b64(ciphertext))
+    to_sign = b"envshare-envelope-v1\n" + canonical(signed).encode()
+    sig = sender.signing.sign(to_sign).signature
+
+    envelope = dict(signed, sig=b64(sig))
+    vector = {
+        "description": "envshare envelope v1, generated by tool/reference_envelope.py with libsodium",
+        "inputs": {
+            "sender": sender.describe(),
+            "recipients": [d.describe() for d in recipients],
+            "ephemeral_private": eph_priv.hex(),
+            "content_key": content_key.hex(),
+            "payload_nonce": payload_nonce.hex(),
+            "wrap_nonces": [n.hex() for n in wrap_nonces],
+            "ulid_randomness": ulid_rand.hex(),
+            "created": ts(created),
+            "ttl_seconds": ttl,
+            "label": label,
+            "entries": entries,
+        },
+        "intermediate": {
+            "id": msg_id,
+            "epk": epk.hex(),
+            "wrap_keys": wrap_keys,
+            "header_hash": header_hash.hex(),
+            "payload": payload.decode(),
+        },
+        "envelope": canonical(envelope),
+    }
+    json.dump(vector, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    main()

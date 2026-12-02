@@ -1,0 +1,19 @@
+name: envshare_core
+description: >-
+  Pure-Dart core of envshare: keys, envelope sealing, attestation statements,
+  request signing and .env parsing. Shared by the CLI, the relay and any
+  future Flutter app. Must not import dart:io.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+resolution: workspace
+
+dependencies:
+  cryptography: ^2.9.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

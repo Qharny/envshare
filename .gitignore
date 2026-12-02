@@ -1,0 +1,7 @@
+.dart_tool/
+build/
+*.exe
+/envshare
+.env
+.env.*
+!.env.example
