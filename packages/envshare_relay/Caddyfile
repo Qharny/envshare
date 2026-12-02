@@ -1,0 +1,5 @@
+# HTTPS in front of the relay. Caddy obtains and renews the certificate.
+# The path must reach the relay unchanged: request signatures cover it.
+{$RELAY_DOMAIN} {
+	reverse_proxy relay:8080
+}

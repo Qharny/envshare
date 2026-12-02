@@ -55,24 +55,41 @@ class CliResult {
 /// A relay, a fake GitHub and any number of people, each with their own
 /// home directory, SSH key and envshare config.
 class World {
-  World._(this.root, this.relay, this.github);
+  World._(this.root, this._fake, this.relayUrl, this._closeRelay, this.github);
 
+  /// A world around the in-memory [FakeRelay], which can be told to misbehave.
   static Future<World> create() async {
     final root = await Directory.systemTemp.createTemp('envshare-cli-test-');
     final relay = FakeRelay(clock: DateTime.now);
     await relay.start();
-    return World._(root, relay, FakeGithub());
+    return World._(root, relay, relay.url, relay.close, FakeGithub());
+  }
+
+  /// A world around a relay served from [handler]. [start] gets the fake
+  /// GitHub so the relay can check attestations against the same keys.
+  static Future<World> withRelay(
+    Future<(Uri, Future<void> Function())> Function(FakeGithub github) start,
+  ) async {
+    final root = await Directory.systemTemp.createTemp('envshare-cli-test-');
+    final github = FakeGithub();
+    final (url, close) = await start(github);
+    return World._(root, null, url, close, github);
   }
 
   final Directory root;
-  final FakeRelay relay;
+  final FakeRelay? _fake;
+  final Uri relayUrl;
+  final Future<void> Function() _closeRelay;
+
+  /// The fake relay; only for worlds made with [create].
+  FakeRelay get relay => _fake ?? (throw StateError('not a fake relay'));
   final FakeGithub github;
   final _http = http.Client();
   var _n = 0;
 
   Future<void> dispose() async {
     _http.close();
-    await relay.close();
+    await _closeRelay();
     await root.delete(recursive: true);
   }
 
@@ -106,7 +123,7 @@ class World {
       CliEnvironment(
         vars: {
           'HOME': who.home,
-          'ENVSHARE_RELAY': relay.url.toString(),
+          'ENVSHARE_RELAY': relayUrl.toString(),
           'PATH': Platform.environment['PATH'] ?? '/usr/bin:/bin',
           ...vars,
         },

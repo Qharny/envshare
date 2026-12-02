@@ -1,0 +1,55 @@
+# Self-hosted envshare relay: relay + PostgreSQL + Caddy (automatic HTTPS).
+#
+#   cd packages/envshare_relay
+#   RELAY_DOMAIN=relay.example.com POSTGRES_PASSWORD=$(openssl rand -hex 24) docker compose up -d
+#
+# Point a DNS A/AAAA record for RELAY_DOMAIN at this host first; Caddy gets a
+# certificate on start. Then, on each laptop:
+#
+#   envshare config set relay https://relay.example.com
+
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: packages/envshare_relay/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://envshare:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/envshare?sslmode=disable
+      # Client IPs (for rate limits) come from Caddy's X-Forwarded-For.
+      TRUST_PROXY: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: envshare
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: envshare
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U envshare -d envshare"]
+      interval: 5s
+      retries: 12
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      RELAY_DOMAIN: ${RELAY_DOMAIN:?set RELAY_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - relay
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:

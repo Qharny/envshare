@@ -24,9 +24,9 @@ Sent 12 variables · id 01JF3K8Q · expires in 4h · burns after read
 </div>
 
 > [!WARNING]
-> **Not usable yet: there is no relay to talk to.** The crypto core and the
-> `envshare` CLI are built and tested (against an in-memory relay); the relay
-> server is next. See the roadmap below.
+> **Early days: build from source and run your own relay.** The core, the
+> `envshare` CLI and the relay are built and tested, but there are no release
+> binaries or public relay yet. See the roadmap below.
 
 ---
 
@@ -187,7 +187,7 @@ The crypto core isn't "it decrypts, ship it":
 
 - [x] **`envshare_core`**: keys, envelope format, attestations, `.env` parsing
 - [x] **`envshare_cli`**: `init`, `send`, `pull`, `inbox`, `run`, `cancel`, `keys`, `trust`, `device`, `doctor`, `config`
-- [ ] **`envshare_relay`**: shelf + PostgreSQL mailbox, Docker image for self-hosting
+- [x] **`envshare_relay`**: shelf + PostgreSQL mailbox, Docker image and Compose file for self-hosting
 - [x] **Agent mode** basics: no `--stdout`/`--reveal`, `--yes` cannot confirm risky steps, exit code 6
 - [ ] **Agent mode** remainder: `unlock`, `approve`, new-recipient guard
 - [ ] **Agent Skill** published: `npx skills add qharny/envshare`
@@ -200,12 +200,27 @@ envshare/
 ├── packages/
 │   ├── envshare_core/    # done:    pure-Dart crypto + formats (no dart:io)
 │   ├── envshare_cli/     # done:    the `envshare` command
-│   └── envshare_relay/   # planned: the mailbox server
+│   └── envshare_relay/   # done:    the mailbox server (+ Docker, Compose)
 ├── skills/envshare/      # draft:   Agent Skill (SKILL.md + references)
 └── docs/
     ├── DESIGN.md         # why: architecture, decisions, threat model
     └── PROTOCOL.md       # what: exact wire formats
 ```
+
+## <img src="docs/assets/icons/workflow.svg" width="26" height="26" align="top" alt=""> Run your own relay
+
+The relay stores only ciphertext, so running your own is mostly about
+uptime, not trust. Relay, PostgreSQL and automatic HTTPS in one command:
+
+```bash
+cd packages/envshare_relay && RELAY_DOMAIN=relay.example.com POSTGRES_PASSWORD=$(openssl rand -hex 24) docker compose up -d
+```
+
+```bash
+envshare config set relay https://relay.example.com
+```
+
+Details and settings: [`packages/envshare_relay/README.md`](packages/envshare_relay/README.md).
 
 ## <img src="docs/assets/icons/code.svg" width="26" height="26" align="top" alt=""> Hacking on it
 
@@ -225,6 +240,10 @@ cd packages/envshare_core && dart analyze && dart test
 
 ```bash
 cd packages/envshare_cli && dart analyze && dart test   # needs ssh-keygen (OpenSSH 8.1+)
+```
+
+```bash
+cd packages/envshare_relay && dart analyze && dart test   # set RELAY_TEST_DATABASE_URL to include PostgreSQL
 ```
 
 Build the binary:

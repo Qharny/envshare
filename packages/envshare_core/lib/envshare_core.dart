@@ -8,6 +8,7 @@ library;
 
 export 'src/auth/request_auth.dart';
 export 'src/crypto/keyfile.dart' show Argon2Params, KeyFile;
+export 'src/crypto/primitives.dart' show sha256;
 export 'src/crypto/keys.dart'
     show
         DeviceKeyPair,
