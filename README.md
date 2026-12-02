@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🔐 envshare
+<img src="docs/assets/logo.svg" width="112" height="112" alt="envshare logo">
+
+# envshare
 
 ### Stop pasting your `.env` into Slack.
 
@@ -8,8 +10,9 @@ Send secrets to teammates **end-to-end encrypted**, addressed by **GitHub userna
 They burn after reading. The server never sees a thing.
 
 [![CI](https://github.com/Qharny/envshare/actions/workflows/ci.yml/badge.svg)](https://github.com/Qharny/envshare/actions/workflows/ci.yml)
-![Dart](https://img.shields.io/badge/Dart-3.6%2B-0175C2?logo=dart&logoColor=white)
-![Status](https://img.shields.io/badge/status-early%20development-orange)
+![Dart 3.6+](https://img.shields.io/badge/Dart-3.6%2B-0175C2?logo=dart&logoColor=white)
+![Status: early development](https://img.shields.io/badge/status-early%20development-orange)
+![Crypto: X25519 · XChaCha20 · Ed25519](https://img.shields.io/badge/crypto-X25519%20·%20XChaCha20%20·%20Ed25519-0f766e)
 
 ```text
 $ envshare send .env.staging --to kofi,ama --expires 4h
@@ -22,12 +25,12 @@ Sent 12 variables · id 01JF3K8Q · expires in 4h · burns after read
 
 > [!WARNING]
 > **Not usable yet.** The crypto core is built and tested; the `envshare`
-> command and the relay server are next. The session above shows the planned
-> UX. See the [roadmap](#-roadmap).
+> command and the relay server are next. The terminal sessions here show the
+> planned UX. See the roadmap below.
 
 ---
 
-## 😬 The problem
+## <img src="docs/assets/icons/message-alert.svg" width="26" height="26" align="top" alt=""> The problem
 
 Somewhere in your team chat right now there is a message like this:
 
@@ -41,19 +44,19 @@ notification preview on someone's lock screen. It's synced to every laptop,
 phone and tablet that person owns. Nobody knows who has it, and it never
 expires.
 
-## ✨ The fix
+## <img src="docs/assets/icons/sparkles.svg" width="26" height="26" align="top" alt=""> The fix
 
 | | Chat apps | **envshare** |
 |---|:---:|:---:|
-| Encrypted so only the recipient can read it | ❌ | ✅ |
-| Server can read your secrets | 🫠 yes | 🙈 never |
-| Deleted after it's read | ❌ | ✅ |
-| Expires on its own | ❌ | ✅ (24h default) |
-| Tamper-proof (no swapped `DATABASE_URL`) | ❌ | ✅ signed |
-| New account to sign up for | — | ❌ uses GitHub |
-| Recipient has to be online | — | ❌ async mailbox |
+| Only the recipient can decrypt it | <img src="docs/assets/icons/cross.svg" width="18" height="18" alt="no"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
+| The server can't read it | <img src="docs/assets/icons/cross.svg" width="18" height="18" alt="no"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
+| Deleted after it's read | <img src="docs/assets/icons/cross.svg" width="18" height="18" alt="no"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
+| Expires on its own (24h by default) | <img src="docs/assets/icons/cross.svg" width="18" height="18" alt="no"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
+| Signed, so nobody can swap your `DATABASE_URL` | <img src="docs/assets/icons/cross.svg" width="18" height="18" alt="no"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
+| No new account: you sign in with GitHub | <img src="docs/assets/icons/dash.svg" width="18" height="18" alt="n/a"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
+| Works while the recipient is offline | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
 
-## 🚀 Three commands
+## <img src="docs/assets/icons/terminal.svg" width="26" height="26" align="top" alt=""> Three commands
 
 ```bash
 envshare init                          # once: make keys, prove they're yours via GitHub
@@ -80,29 +83,29 @@ Rather not write secrets to disk at all?
 envshare run -- npm start              # decrypt into memory, launch, done
 ```
 
-## 🧠 How it works
+## <img src="docs/assets/icons/workflow.svg" width="26" height="26" align="top" alt=""> How it works
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant S as 💻 qharny (sender)
-    participant G as 🐙 GitHub
-    participant R as 📮 Relay (untrusted)
-    participant K as 💻 kofi (recipient)
+    participant S as qharny (sender)
+    participant G as GitHub
+    participant R as Relay (untrusted)
+    participant K as kofi (recipient)
 
     S->>R: Who are kofi's devices?
     R-->>S: Device keys + SSH-signed attestations
     S->>G: GET github.com/kofi.keys
     G-->>S: kofi's real SSH public keys
-    Note over S: ssh-keygen -Y verify ✔<br/>Relay can't fake this
-    S->>R: 🔒 Encrypted + signed envelope
+    Note over S: ssh-keygen -Y verify<br/>The relay can't fake this
+    S->>R: Encrypted + signed envelope
     Note over R: Stores ciphertext.<br/>Can't read it. Can't forge it.
     K->>R: Anything for me?
-    R-->>K: 🔒 Envelope
-    K->>G: Check sender's keys too
-    Note over K: Verify signature → decrypt → merge
-    K->>R: ✔ Got it
-    Note over R: 🔥 Deleted
+    R-->>K: Envelope
+    K->>G: Check the sender's keys too
+    Note over K: Verify signature, decrypt, merge
+    K->>R: Got it
+    Note over R: Deleted
 ```
 
 **The trick:** your identity comes from the SSH keys you already have on
@@ -111,7 +114,7 @@ once (via `ssh-keygen`, so envshare never touches your SSH private key).
 Senders check that signature **against GitHub directly**, so a hacked relay
 can't slip in its own keys.
 
-### Under the hood
+### <img src="docs/assets/icons/cpu.svg" width="22" height="22" align="top" alt=""> Under the hood
 
 No home-made crypto. Just well-studied primitives:
 
@@ -127,55 +130,51 @@ Every envelope is padded to hide its size, bound to its header so nothing can
 be edited, and signed so nothing can be forged. The full byte-level spec is in
 [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
-## 🛡️ Who can do what
+## <img src="docs/assets/icons/shield.svg" width="26" height="26" align="top" alt=""> Who can do what
 
-| If this goes wrong… | Can they read your secrets? | Can they tamper? |
+| If this goes wrong… | Secrets stay private | Messages stay authentic |
 |---|:---:|:---:|
-| Someone sniffs the café Wi-Fi | ❌ | ❌ |
-| The relay gets hacked / DB leaks | ❌ | ❌ |
-| The relay turns evil and serves fake keys | ❌ (caught by GitHub check) | ❌ |
-| A recipient's laptop is stolen | Only with their passphrase | — |
-| Your GitHub account is hijacked | Future messages, yes ⚠️ | Yes ⚠️ |
-| Malware on your machine | Yes. Nothing can save you there | Yes |
+| Someone sniffs the café Wi-Fi | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
+| The relay gets hacked or its database leaks | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
+| The relay turns evil and serves fake keys (caught by the GitHub check) | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
+| A recipient's laptop is stolen (safe only with a strong passphrase) | <img src="docs/assets/icons/warn.svg" width="18" height="18" alt="partly"> | <img src="docs/assets/icons/dash.svg" width="18" height="18" alt="n/a"> |
+| Your GitHub account is hijacked (future messages exposed) | <img src="docs/assets/icons/cross.svg" width="18" height="18" alt="no"> | <img src="docs/assets/icons/cross.svg" width="18" height="18" alt="no"> |
+| Malware on your machine (nothing can save you there) | <img src="docs/assets/icons/cross.svg" width="18" height="18" alt="no"> | <img src="docs/assets/icons/cross.svg" width="18" height="18" alt="no"> |
 
 Full threat model in [`docs/DESIGN.md`](docs/DESIGN.md#threat-model).
 
-## 🧪 Tested like it matters
+## <img src="docs/assets/icons/flask.svg" width="26" height="26" align="top" alt=""> Tested like it matters
 
 The crypto core isn't "it decrypts, ship it":
 
-- ✅ **RFC test vectors** for every primitive (X25519, Ed25519, HKDF,
-  XChaCha20-Poly1305, Argon2id, SHA-256).
-- ✅ **Cross-checked against libsodium.** An independent Python
-  implementation ([`tool/reference_envelope.py`](packages/envshare_core/tool/reference_envelope.py))
-  generates a reference envelope, and the Dart code must reproduce it
-  **byte for byte**.
-- ✅ **Tamper test.** Flip *any single byte* of an envelope and it must be
-  rejected, every time.
-- ✅ Round trips across multiple recipients and devices, expiry, wrapped
-  keys moved between entries, swapped senders, low-order keys and more.
+<table>
+<tr><td><img src="docs/assets/icons/check.svg" width="18" height="18" alt="done"></td><td><b>RFC test vectors</b> for every primitive: X25519, Ed25519, HKDF, XChaCha20-Poly1305, Argon2id, SHA-256.</td></tr>
+<tr><td><img src="docs/assets/icons/check.svg" width="18" height="18" alt="done"></td><td><b>Cross-checked against libsodium.</b> An independent Python implementation (<a href="packages/envshare_core/tool/reference_envelope.py"><code>tool/reference_envelope.py</code></a>) generates a reference envelope, and the Dart code must reproduce it <b>byte for byte</b>.</td></tr>
+<tr><td><img src="docs/assets/icons/check.svg" width="18" height="18" alt="done"></td><td><b>Tamper test.</b> Flip <i>any single byte</i> of an envelope and it must be rejected, every time.</td></tr>
+<tr><td><img src="docs/assets/icons/check.svg" width="18" height="18" alt="done"></td><td>Round trips across multiple recipients and devices, expiry, wrapped keys moved between entries, swapped senders, low-order keys and more.</td></tr>
+</table>
 
-## 🗺️ Roadmap
+## <img src="docs/assets/icons/flag.svg" width="26" height="26" align="top" alt=""> Roadmap
 
 - [x] **`envshare_core`**: keys, envelope format, attestations, `.env` parsing
 - [ ] **`envshare_cli`**: `init`, `send`, `pull`, `inbox`, `run`, `trust`, `doctor`
 - [ ] **`envshare_relay`**: shelf + PostgreSQL mailbox, Docker image for self-hosting
 - [ ] **Releases**: single binaries for macOS, Linux and Windows, plus Homebrew and Scoop
 
-## 🏗️ Repository layout
+## <img src="docs/assets/icons/folder.svg" width="26" height="26" align="top" alt=""> Repository layout
 
 ```text
 envshare/
 ├── packages/
-│   ├── envshare_core/    # ✅ pure-Dart crypto + formats (no dart:io)
-│   ├── envshare_cli/     # 🚧 the `envshare` command
-│   └── envshare_relay/   # 🚧 the mailbox server
+│   ├── envshare_core/    # done:    pure-Dart crypto + formats (no dart:io)
+│   ├── envshare_cli/     # planned: the `envshare` command
+│   └── envshare_relay/   # planned: the mailbox server
 └── docs/
     ├── DESIGN.md         # why: architecture, decisions, threat model
     └── PROTOCOL.md       # what: exact wire formats
 ```
 
-## 🛠️ Hacking on it
+## <img src="docs/assets/icons/code.svg" width="26" height="26" align="top" alt=""> Hacking on it
 
 You'll need Dart 3.6 or newer.
 
@@ -201,7 +200,5 @@ pip install pynacl && python3 tool/reference_envelope.py > test/vectors/envelope
 ---
 
 <div align="center">
-
-**envshare** is a working name · built with 💙 and Dart
-
+<sub><b>envshare</b> is a working name · built with Dart</sub>
 </div>

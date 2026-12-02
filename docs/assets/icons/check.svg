@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">
+<style>.d{fill:#1a7f37}@media (prefers-color-scheme:dark){.d{fill:#2ea043}}</style>
+<circle class="d" cx="10" cy="10" r="9"/>
+<g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5.8 10.4 8.6 13.2 14.2 7.4"/></g>
+</svg>
