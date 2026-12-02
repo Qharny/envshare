@@ -43,10 +43,10 @@ class UnlockCommand extends EnvshareCommand {
           'Your identity has no passphrase, so there is nothing to unlock.');
       return ExitCode.ok;
     }
-    final socket = env.keyAgentSocket;
-    KeyAgentProtocol.checkPath(socket);
     final keys = await identities.unlockFull(me);
-    await KeyAgentClient(socket).lock(); // replace any running agent
+    final running = env.keyAgentLocation.find();
+    if (running != null) await KeyAgentClient(running).lock(); // replace it
+    final socket = await env.keyAgentLocation.allocate();
     await env.keyAgentLauncher.launch(socket, keys, ttl);
     final until = env.now().add(ttl);
     if (jsonOutput) {
@@ -73,7 +73,8 @@ class LockCommand extends EnvshareCommand {
   @override
   Future<int> run() async {
     restArgs(max: 0);
-    final stopped = await KeyAgentClient(env.keyAgentSocket).lock();
+    final socket = env.keyAgentLocation.find();
+    final stopped = socket != null && await KeyAgentClient(socket).lock();
     if (jsonOutput) {
       ui.emitJson({'locked': true, 'was_running': stopped});
     } else {

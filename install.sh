@@ -56,7 +56,7 @@ file="envshare-$version-$os-$arch.tar.gz"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
 
-echo "Downloading envshare $version for $os-$arch…"
+echo "Downloading envshare ${version} for ${os}-${arch}..."
 fetch "$base/$file" "$work/$file" || fail "could not download $base/$file"
 fetch "$base/SHA256SUMS" "$work/SHA256SUMS" || fail "could not download SHA256SUMS"
 

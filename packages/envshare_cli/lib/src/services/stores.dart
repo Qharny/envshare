@@ -146,8 +146,10 @@ class IdentityStore {
   /// "needs a human" stop: an agent must never handle the passphrase.
   Future<DeviceKeys> unlock(StoredIdentity id) async {
     if (!id.needsPassphrase) return _open(id, null);
-    final agent =
-        await KeyAgentClient(env.keyAgentSocket).keysFor(id.publicKeys);
+    final socket = env.keyAgentLocation.find();
+    final agent = socket == null
+        ? null
+        : await KeyAgentClient(socket).keysFor(id.publicKeys);
     if (agent != null) return agent;
     if (env.agentMode) {
       throw CliException.needsHuman(

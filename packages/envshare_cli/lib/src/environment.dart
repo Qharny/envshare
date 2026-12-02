@@ -118,8 +118,8 @@ class CliEnvironment {
     return p.join(vars['HOME'] ?? '.', '.config', 'envshare');
   }
 
-  /// The key agent's socket (see `envshare unlock`).
-  String get keyAgentSocket => p.join(configDir, 'agent.sock');
+  /// Where the key agent listens (see `envshare unlock`).
+  KeyAgentLocation get keyAgentLocation => KeyAgentLocation(configDir);
 
   String get homeDir =>
       vars['HOME'] ?? vars['USERPROFILE'] ?? Directory.current.path;

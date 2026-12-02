@@ -377,8 +377,10 @@ class DoctorCommand extends EnvshareCommand {
             '${me.github} · ${me.deviceName} · ${fp.display}'
                 '${me.needsPassphrase ? '' : ' · no passphrase'}');
         if (me.needsPassphrase) {
-          final agent =
-              await KeyAgentClient(env.keyAgentSocket).keysFor(me.publicKeys);
+          final socket = env.keyAgentLocation.find();
+          final agent = socket == null
+              ? null
+              : await KeyAgentClient(socket).keysFor(me.publicKeys);
           add(
             'key_agent',
             agent == null ? 'warn' : 'ok',

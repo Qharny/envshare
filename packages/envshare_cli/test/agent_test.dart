@@ -139,7 +139,7 @@ void main() {
 
     test('the agent only signs envelopes and relay requests', () async {
       await qharny.run(['unlock'], tty: true, answers: [pass]);
-      final client = KeyAgentClient(p.join(qharny.configDir, 'agent.sock'));
+      final client = KeyAgentClient(KeyAgentLocation(qharny.configDir).find()!);
 
       Future<Object?> sign(String context, String body) => client.request({
             'op': 'sign',
@@ -176,6 +176,30 @@ void main() {
       expect(ok.code, 0, reason: '$ok');
     }, timeout: const Timeout(Duration(minutes: 2)));
   });
+
+  test('a config directory too deep for a Unix socket still works', () async {
+    final q = await world.person('qharny');
+    final deep = p.join(q.home, 'a' * 40, 'b' * 40, 'envshare');
+    final vars = {'ENVSHARE_HOME': deep};
+    final init = await q.run(
+        ['init', '--github', 'qharny', '--device-name', 'laptop'],
+        tty: true,
+        answers: [pass, pass],
+        vars: vars);
+    expect(init.code, 0, reason: '$init');
+    final unlocked =
+        await q.run(['unlock'], tty: true, answers: [pass], vars: vars);
+    expect(unlocked.code, 0, reason: '$unlocked');
+    final socket = KeyAgentLocation(deep).find()!;
+    expect(socket, startsWith('/tmp/envshare-'));
+    expect((FileStat.statSync(p.dirname(socket)).mode & 0x1ff).toRadixString(8),
+        '700');
+    expect((await q.run(['inbox', '--json'], vars: vars)).code, 0,
+        reason: 'agent mode works through the relocated socket');
+    expect((await q.run(['lock'], vars: vars)).code, 0);
+    expect(Directory(p.dirname(socket)).existsSync(), isFalse,
+        reason: 'the private directory is cleaned up');
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('the key agent stops at its time limit and removes its socket',
       () async {

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:envshare_core/envshare_core.dart';
+import 'package:path/path.dart' as p;
 
 import '../exit_codes.dart';
 import '../util.dart';
@@ -62,14 +63,47 @@ abstract final class KeyAgentProtocol {
   /// Unix sockets are not available to Dart on Windows.
   static bool get supported => !Platform.isWindows;
 
-  /// Path limits for Unix sockets are about 104 bytes on macOS.
-  static void checkPath(String path) {
-    if (utf8.encode(path).length > 100) {
-      throw CliException.usage(
-        'The key agent socket path is too long: $path',
-        hint: 'Set ENVSHARE_HOME to a shorter directory.',
-      );
+  /// Unix socket paths are limited to about 104 bytes on macOS.
+  static bool fits(String path) => utf8.encode(path).length <= 100;
+}
+
+/// Where the key agent for one config directory listens.
+///
+/// Normally `<config>/agent.sock`. When that path is too long for a Unix
+/// socket (macOS temp directories alone use most of the limit), the agent
+/// listens in a fresh owner-only directory under /tmp (created by mkdtemp,
+/// so its name cannot be predicted or pre-created by another user), and
+/// `<config>/agent.sock.path` records where.
+class KeyAgentLocation {
+  KeyAgentLocation(this.configDir);
+
+  final String configDir;
+
+  String get _default => p.join(configDir, 'agent.sock');
+  String get _pointer => p.join(configDir, 'agent.sock.path');
+
+  /// The socket of a running agent, if one may be running.
+  String? find() {
+    final pointer = File(_pointer);
+    if (pointer.existsSync()) {
+      final path = pointer.readAsStringSync().trim();
+      if (path.isNotEmpty) return path;
     }
+    return FileSystemEntity.typeSync(_default) == FileSystemEntityType.notFound
+        ? null
+        : _default;
+  }
+
+  /// A socket path for a new agent.
+  Future<String> allocate() async {
+    final pointer = File(_pointer);
+    if (pointer.existsSync()) await pointer.delete();
+    if (KeyAgentProtocol.fits(_default)) return _default;
+    final dir = await Directory('/tmp').createTemp('envshare-');
+    final path = p.join(dir.path, 'agent.sock');
+    await Directory(configDir).create(recursive: true);
+    await writePrivateFile(_pointer, path);
+    return path;
   }
 }
 
@@ -90,7 +124,9 @@ class KeyAgentServer {
     DeviceKeyPair keys,
     Duration ttl,
   ) async {
-    KeyAgentProtocol.checkPath(path);
+    if (!KeyAgentProtocol.fits(path)) {
+      throw CliException.usage('The key agent socket path is too long: $path');
+    }
     final stale = File(path);
     if (stale.existsSync() || Link(path).existsSync()) await stale.delete();
     final server = await ServerSocket.bind(
@@ -105,12 +141,27 @@ class KeyAgentServer {
     return agent;
   }
 
+  var _stopping = false;
+
   Future<void> stop() async {
-    if (_done.isCompleted) return;
+    // Set before any await: a `lock` request and the time limit (or a
+    // shutdown) can call this concurrently.
+    if (_stopping) return done;
+    _stopping = true;
     _timer?.cancel();
     await _server.close();
     final f = File(path);
     if (f.existsSync()) await f.delete();
+    // A private directory made by KeyAgentLocation.allocate: remove it too.
+    final dir = Directory(p.dirname(path));
+    if (p.dirname(dir.path) == '/tmp' &&
+        p.basename(dir.path).startsWith('envshare-')) {
+      try {
+        await dir.delete();
+      } on FileSystemException {
+        // not empty or already gone
+      }
+    }
     _done.complete();
   }
 
@@ -211,7 +262,10 @@ class KeyAgentClient {
 
   /// The agent's keys if it is running and holds [expected]; otherwise null.
   Future<AgentKeys?> keysFor(PublicDeviceKeys expected) async {
-    if (!KeyAgentProtocol.supported || !File(path).existsSync()) return null;
+    if (!KeyAgentProtocol.supported ||
+        FileSystemEntity.typeSync(path) == FileSystemEntityType.notFound) {
+      return null;
+    }
     try {
       final info = await request({'op': 'info'});
       final keys = PublicDeviceKeys(
@@ -228,7 +282,9 @@ class KeyAgentClient {
 
   /// Stops the agent. Returns false if none was running.
   Future<bool> lock() async {
-    if (!File(path).existsSync()) return false;
+    if (FileSystemEntity.typeSync(path) == FileSystemEntityType.notFound) {
+      return false;
+    }
     try {
       await request({'op': 'lock'});
       return true;
