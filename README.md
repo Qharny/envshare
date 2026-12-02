@@ -24,9 +24,10 @@ Sent 12 variables · id 01JF3K8Q · expires in 4h · burns after read
 </div>
 
 > [!WARNING]
-> **Early days: build from source and run your own relay.** The core, the
-> `envshare` CLI and the relay are built and tested, but there are no release
-> binaries or public relay yet. See the roadmap below.
+> **Early days.** The core, the `envshare` CLI and the relay are built and
+> tested, and the release pipeline is ready, but no version has been released
+> yet and there is no public relay: until then, build from source and run
+> your own relay. See the roadmap below.
 
 ---
 
@@ -55,6 +56,56 @@ expires.
 | Signed, so nobody can swap your `DATABASE_URL` | <img src="docs/assets/icons/cross.svg" width="18" height="18" alt="no"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
 | No new account: you sign in with GitHub | <img src="docs/assets/icons/dash.svg" width="18" height="18" alt="n/a"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
 | Works while the recipient is offline | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> | <img src="docs/assets/icons/check.svg" width="18" height="18" alt="yes"> |
+
+<a id="install"></a>
+
+## <img src="docs/assets/icons/download.svg" width="26" height="26" align="top" alt=""> Install
+
+Once the first release is out, pick one. Each install checks the download
+against the release's `SHA256SUMS`.
+
+**macOS and Linux** (installs to `~/.local/bin`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Qharny/envshare/HEAD/install.sh | sh
+```
+
+**Homebrew** (macOS and Linux):
+
+```bash
+brew tap qharny/envshare https://github.com/Qharny/envshare
+```
+
+```bash
+brew install qharny/envshare/envshare
+```
+
+**Scoop** (Windows):
+
+```powershell
+scoop bucket add envshare https://github.com/Qharny/envshare
+```
+
+```powershell
+scoop install envshare/envshare
+```
+
+**Your AI agent** (Claude Code, Codex, Cursor, Gemini CLI and others):
+
+```bash
+npx skills add qharny/envshare
+```
+
+Binaries for Linux (x64, arm64), macOS (Intel, Apple Silicon) and Windows
+are on the [releases page](https://github.com/Qharny/envshare/releases), with
+signed build provenance:
+
+```bash
+gh attestation verify envshare-0.1.0-linux-x64.tar.gz --repo Qharny/envshare
+```
+
+Then check your setup with `envshare doctor`. It needs OpenSSH 8.1 or newer.
+On Windows, `envshare unlock` is not available yet.
 
 ## <img src="docs/assets/icons/terminal.svg" width="26" height="26" align="top" alt=""> Three commands
 
@@ -92,7 +143,7 @@ skill is built around one rule: **secret values never enter the agent's
 context.**
 
 ```bash
-npx skills add qharny/envshare      # planned: installs the skill for your agent
+npx skills add qharny/envshare      # installs the skill for your agent
 ```
 
 The skill tells the agent what to do, and the CLI enforces the parts that
@@ -192,8 +243,9 @@ The crypto core isn't "it decrypts, ship it":
 - [x] **`envshare_relay`**: shelf + PostgreSQL mailbox, Docker image and Compose file for self-hosting
 - [x] **Agent mode** basics: no `--stdout`/`--reveal`, `--yes` cannot confirm risky steps, exit code 6
 - [x] **Agent mode** remainder: `unlock` (key agent), `approve`, new-recipient guard
-- [ ] **Agent Skill** published: `npx skills add qharny/envshare`
-- [ ] **Releases**: single binaries for macOS, Linux and Windows, plus Homebrew and Scoop
+- [x] **Agent Skill** published: `npx skills add qharny/envshare`
+- [x] **Release pipeline**: binaries for macOS, Linux and Windows, `install.sh`, Homebrew tap and Scoop bucket
+- [ ] **First release** (`v0.1.0`) and a public relay
 
 ## <img src="docs/assets/icons/folder.svg" width="26" height="26" align="top" alt=""> Repository layout
 
@@ -203,7 +255,10 @@ envshare/
 │   ├── envshare_core/    # done:    pure-Dart crypto + formats (no dart:io)
 │   ├── envshare_cli/     # done:    the `envshare` command
 │   └── envshare_relay/   # done:    the mailbox server (+ Docker, Compose)
-├── skills/envshare/      # draft:   Agent Skill (SKILL.md + references)
+├── skills/envshare/      # done:    Agent Skill (SKILL.md + references)
+├── install.sh            # curl | sh installer, checks SHA256SUMS
+├── tool/packaging/       # Homebrew/Scoop manifest generator + its test
+├── Formula/, bucket/     # written by the release workflow
 └── docs/
     ├── DESIGN.md         # why: architecture, decisions, threat model
     └── PROTOCOL.md       # what: exact wire formats

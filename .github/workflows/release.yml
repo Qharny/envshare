@@ -157,3 +157,35 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.version.outputs.version }}
+
+  package-managers:
+    # Homebrew reads Formula/ and Scoop reads bucket/ from the default branch
+    # (see the README's install section), so commit them there.
+    name: Update Homebrew and Scoop manifests
+    needs: [version, publish]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Download SHA256SUMS from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir /tmp/release
+      - name: Write the manifests
+        run: python3 tool/packaging/update_manifests.py "$VERSION" /tmp/release/SHA256SUMS
+      - name: Commit to the default branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula bucket
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "envshare $VERSION: Homebrew and Scoop manifests"
+          git push origin "HEAD:$DEFAULT_BRANCH"

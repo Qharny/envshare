@@ -103,6 +103,23 @@ jobs:
           docker logs relay
           exit 1
 
+  packaging:
+    # install.sh and the Homebrew/Scoop manifests, against a fake release.
+    name: Packaging (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.DART_SDK }}
+      - run: dart pub get
+      - run: sh tool/packaging/test_packaging.sh
+
   reference-vector:
     # The committed vector must still be what the libsodium reference
     # implementation produces.
