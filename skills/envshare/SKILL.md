@@ -29,7 +29,7 @@ to the install instructions; do not install it without asking.
 3. When the user agrees, run it again without --dry-run. Report the message id and expiry.
 
 ## Receive
-1. `envshare inbox --json` and show the sender, label and number of variables.
+1. `envshare inbox --json` and show the sender, label and time left.
 2. `envshare pull <id> --merge --json`, then report which key names were added or changed.
 3. Make sure the file is listed in .gitignore.
 

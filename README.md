@@ -24,9 +24,9 @@ Sent 12 variables · id 01JF3K8Q · expires in 4h · burns after read
 </div>
 
 > [!WARNING]
-> **Not usable yet.** The crypto core is built and tested; the `envshare`
-> command and the relay server are next. The terminal sessions here show the
-> planned UX. See the roadmap below.
+> **Not usable yet: there is no relay to talk to.** The crypto core and the
+> `envshare` CLI are built and tested (against an in-memory relay); the relay
+> server is next. See the roadmap below.
 
 ---
 
@@ -186,9 +186,10 @@ The crypto core isn't "it decrypts, ship it":
 ## <img src="docs/assets/icons/flag.svg" width="26" height="26" align="top" alt=""> Roadmap
 
 - [x] **`envshare_core`**: keys, envelope format, attestations, `.env` parsing
-- [ ] **`envshare_cli`**: `init`, `send`, `pull`, `inbox`, `run`, `trust`, `doctor`
+- [x] **`envshare_cli`**: `init`, `send`, `pull`, `inbox`, `run`, `cancel`, `keys`, `trust`, `device`, `doctor`, `config`
 - [ ] **`envshare_relay`**: shelf + PostgreSQL mailbox, Docker image for self-hosting
-- [ ] **Agent mode** in the CLI: `keys`, `unlock`, `approve`, exit code 6
+- [x] **Agent mode** basics: no `--stdout`/`--reveal`, `--yes` cannot confirm risky steps, exit code 6
+- [ ] **Agent mode** remainder: `unlock`, `approve`, new-recipient guard
 - [ ] **Agent Skill** published: `npx skills add qharny/envshare`
 - [ ] **Releases**: single binaries for macOS, Linux and Windows, plus Homebrew and Scoop
 
@@ -198,7 +199,7 @@ The crypto core isn't "it decrypts, ship it":
 envshare/
 ├── packages/
 │   ├── envshare_core/    # done:    pure-Dart crypto + formats (no dart:io)
-│   ├── envshare_cli/     # planned: the `envshare` command
+│   ├── envshare_cli/     # done:    the `envshare` command
 │   └── envshare_relay/   # planned: the mailbox server
 ├── skills/envshare/      # draft:   Agent Skill (SKILL.md + references)
 └── docs/
@@ -220,6 +221,16 @@ dart pub get
 
 ```bash
 cd packages/envshare_core && dart analyze && dart test
+```
+
+```bash
+cd packages/envshare_cli && dart analyze && dart test   # needs ssh-keygen (OpenSSH 8.1+)
+```
+
+Build the binary:
+
+```bash
+cd packages/envshare_cli && dart compile exe bin/envshare.dart -o envshare
 ```
 
 Changing the wire format? Regenerate the libsodium reference vector and

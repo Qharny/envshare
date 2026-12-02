@@ -6,3 +6,4 @@ environment:
 
 workspace:
   - packages/envshare_core
+  - packages/envshare_cli

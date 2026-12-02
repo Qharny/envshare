@@ -51,7 +51,8 @@ Each message burns after it is read. Report the message id and the expiry
 time to the user.
 
 ### `envshare inbox [--json]`
-Waiting messages: id, sender, label, number of variables, size and time left.
+Waiting messages: id, sender, label, size and time left. The number of
+variables is only known after `pull` decrypts the message.
 
 ### `envshare pull [id] [--out <file>] (--merge | --overwrite) [--json]`
 Downloads, verifies, decrypts and writes. Shows a diff of key names first

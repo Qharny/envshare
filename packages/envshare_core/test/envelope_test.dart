@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:envshare_core/envshare_core.dart';
-import 'package:envshare_core/src/crypto/keys.dart' show signWithContext;
 import 'package:test/test.dart';
 
 import 'helpers.dart';

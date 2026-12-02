@@ -14,10 +14,12 @@ export 'src/crypto/keys.dart'
         Fingerprint,
         PublicDeviceKeys,
         SigningContext,
-        fingerprintLength;
+        fingerprintLength,
+        signWithContext,
+        verifyWithContext;
 export 'src/dotenv/diff.dart';
 export 'src/dotenv/parser.dart';
-export 'src/encoding.dart' show formatTimestamp, parseTimestamp;
+export 'src/encoding.dart' show canonicalJson, formatTimestamp, parseTimestamp;
 export 'src/envelope/envelope.dart';
 export 'src/envelope/payload.dart';
 export 'src/envelope/seal.dart'

@@ -40,6 +40,7 @@ signature made for one purpose cannot be reused for another:
 | `envshare-envelope-v1` | envelopes (§5) |
 | `envshare-request-v1` | relay requests (§7) |
 | `envshare-revoke-v1` | device-signed revocations (§4.2) |
+| `envshare-known-keys-v1` | the CLI's local `known_keys.json` (never sent) |
 
 ## 3. Device identity
 
@@ -242,7 +243,34 @@ no `'` and no line break; otherwise double quotes with escapes.
 `--only` and `--exclude` fail if they name a variable that is not in the
 file, so a typo in `--exclude` cannot leak a secret.
 
-## 9. Where this differs from or adds to the design doc
+## 9. Relay HTTP API
+
+All bodies are JSON (`content-type: application/json`). "Signed" means the
+request carries the `Authorization` header from §7, made by a registered
+device. Clients never trust what the relay says about identity: every device
+row is checked against GitHub (§4.1) and every revocation against its
+signature (§4.2).
+
+| Method | Path | Auth | Request | Success response |
+|---|---|---|---|---|
+| POST | `/v1/devices` | Signed by the device being registered (keys taken from the statement) | `{"statement": "<§4.1 text>", "ssh_sig": "<armored>"}` | `201 {"id": "<device id>"}`. Registering again is not an error |
+| GET | `/v1/users/{github}/devices` | None | — | `200 {"devices": [{"id", "statement", "ssh_sig"}…], "revocations": [{"statement", "signature"}…]}` |
+| POST | `/v1/devices/{id}/revoke` | The signed statement in the body | `{"statement": "<§4.2 text>", "signature": "<b64 or armored>"}` | `200` |
+| POST | `/v1/messages` | Signed by `from.device` | the envelope (§5), canonical JSON | `201 {"id"}` |
+| GET | `/v1/inbox` | Signed | — | `200 {"messages": [{"id", "from": {"github", "device"}, "label"?, "size", "created", "expires"}…]}` |
+| GET | `/v1/messages/{id}` | Signed by a recipient device that has not acked | — | `200` the envelope, byte for byte as uploaded |
+| POST | `/v1/messages/{id}/ack` | Signed by a recipient device | — | `204`. The message is deleted once every recipient device has acked |
+| DELETE | `/v1/messages/{id}` | Signed by the sender device | — | `204` |
+
+The relay cannot know how many variables a message holds; `inbox` shows the
+size only.
+
+Errors: `{"error": {"code": "<slug>", "message": "<text>"}}` with status
+`400`/`413`/`422` (bad request), `401`/`403` (authentication), `404`/`410`
+(no such message, already read, or expired), `429` (rate limited) or `5xx`.
+The CLI maps these to exit codes 2, 3, 5, 4 and 4.
+
+## 10. Where this differs from or adds to the design doc
 
 | Topic | Design doc | Here | Why |
 |---|---|---|---|

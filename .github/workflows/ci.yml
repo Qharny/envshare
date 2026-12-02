@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  core:
+  dart:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -24,7 +24,7 @@ jobs:
       - name: Check formatting
         run: dart format --output=none --set-exit-if-changed packages/
       - name: Analyze
-        run: dart analyze --fatal-infos packages/envshare_core
+        run: dart analyze --fatal-infos packages/envshare_core packages/envshare_cli
       - name: envshare_core must not import dart:io
         shell: bash
         run: |
@@ -32,9 +32,20 @@ jobs:
             echo "envshare_core/lib must stay free of dart:io" >&2
             exit 1
           fi
-      - name: Test
+      - name: Test core
         working-directory: packages/envshare_core
         run: dart test
+      # The CLI tests drive real ssh-keygen, `sh` and Unix file modes.
+      - name: Test CLI
+        if: runner.os != 'Windows'
+        working-directory: packages/envshare_cli
+        run: dart test
+      - name: Build the binary
+        working-directory: packages/envshare_cli
+        shell: bash
+        run: |
+          dart compile exe bin/envshare.dart -o envshare-bin
+          ./envshare-bin --version
 
   reference-vector:
     # The committed vector must still be what the libsodium reference

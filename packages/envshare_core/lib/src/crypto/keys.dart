@@ -142,6 +142,9 @@ abstract final class SigningContext {
   static const envelope = 'envshare-envelope-v1';
   static const request = 'envshare-request-v1';
   static const revocation = 'envshare-revoke-v1';
+
+  /// The CLI's local pin file (known_keys.json), signed by the device itself.
+  static const knownKeys = 'envshare-known-keys-v1';
 }
 
 Uint8List contextMessage(String context, List<int> message) => concatBytes([
