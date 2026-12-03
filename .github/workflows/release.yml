@@ -143,7 +143,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         env:
           # Don't attach a build-record artifact to the run.
           DOCKER_BUILD_RECORD_UPLOAD: false
