@@ -190,6 +190,97 @@ void main() {
     });
   });
 
+  group('signed files', () {
+    late DeviceKeyPair me;
+    late StoredIdentity identity;
+    setUp(() async {
+      me = await DeviceKeyPair.generate();
+      identity = await identityFor(me);
+    });
+
+    for (final name in ['known_keys.json', 'teams.json']) {
+      test(
+          '$name with a malformed or missing signature is a verification '
+          'error', () async {
+        final env = unitEnv(dir.path);
+        final f = File(p.join(dir.path, name));
+        for (final sig in ['!', 'not base64 at all', 42, null]) {
+          f.writeAsStringSync(jsonEncode({
+            'v': 1,
+            name == 'teams.json' ? 'teams' : 'users': {},
+            if (sig != null) 'sig': sig,
+          }));
+          final load = name == 'teams.json'
+              ? () => Teams.load(env, identity)
+              : () => KnownKeys.load(env, identity);
+          expect(load, exits(ExitCode.verification), reason: '$sig');
+        }
+      });
+    }
+  });
+
+  group('Teams', () {
+    late DeviceKeyPair me;
+    late StoredIdentity identity;
+    setUp(() async {
+      me = await DeviceKeyPair.generate();
+      identity = await identityFor(me);
+    });
+
+    test('a save survives a load; members stay sorted and unique', () async {
+      final env = unitEnv(dir.path);
+      final teams = await Teams.load(env, identity);
+      expect(teams.add('backend', ['kofi', 'ama', 'kofi']), ['kofi', 'ama']);
+      await teams.save(me);
+      final again = await Teams.load(env, identity);
+      expect(again.all, {
+        'backend': ['ama', 'kofi'],
+      });
+      expect(again.remove('backend', ['ama', 'esi']), ['ama']);
+      expect(again.remove('nope', ['ama']), isEmpty);
+      expect(again.delete('backend'), isTrue);
+      expect(again.delete('backend'), isFalse);
+    });
+
+    test('a save over a file changed since loading is refused', () async {
+      final env = unitEnv(dir.path);
+      final seed = await Teams.load(env, identity);
+      seed.add('backend', ['ama', 'kofi']);
+      await seed.save(me);
+
+      // `team add backend esi` loads, then waits (passphrase, GitHub)...
+      final slow = await Teams.load(env, identity);
+      slow.add('backend', ['esi']);
+      // ...while `team remove backend kofi` finishes.
+      final fast = await Teams.load(env, identity);
+      fast.remove('backend', ['kofi']);
+      await fast.save(me);
+
+      expect(() => slow.save(me), exits(ExitCode.usage));
+      expect((await Teams.load(env, identity)).members('backend'), ['ama'],
+          reason: 'kofi stays removed');
+    });
+
+    test('a team file created meanwhile is not overwritten', () async {
+      final env = unitEnv(dir.path);
+      final first = await Teams.load(env, identity);
+      final second = await Teams.load(env, identity);
+      first.add('ops', ['esi']);
+      await first.save(me);
+      second.add('backend', ['kofi']);
+      expect(() => second.save(me), exits(ExitCode.usage));
+    });
+
+    test('names are normalised and checked', () {
+      expect(Teams.normalizeName(' Backend '), 'backend');
+      expect(Teams.normalizeName('a.b_c-1'), 'a.b_c-1');
+      for (final bad in ['', '-x', '.x', 'a b', 'a/b', 'x' * 40]) {
+        expect(() => Teams.normalizeName(bad), exits(ExitCode.usage),
+            reason: bad);
+      }
+    });
+  });
+
   group('SeenMessages', () {
     test('remembers ids until they expire', () async {
       var now = DateTime.utc(2026, 12, 3, 9);

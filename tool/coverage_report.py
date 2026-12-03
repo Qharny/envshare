@@ -43,10 +43,12 @@ def main() -> int:
         lcov = Path(path)
         package = lcov.parent.parent.name
         hit, total, worst = summarise(lcov)
-        pct = 100 * hit / total if total else 100.0
+        pct = 100 * hit / total if total else 0.0
         floor = float(minimum) if minimum else 0.0
-        ok = pct >= floor
-        if not ok:
+        ok = total > 0 and pct >= floor
+        if total == 0:
+            failed.append(f"{package}: no lines measured in {lcov}")
+        elif not ok:
             failed.append(f"{package} {pct:.1f}% < {floor:.0f}%")
         lowest = ", ".join(f"{name} {100 * r:.0f}%" for r, name in worst)
         rows.append(

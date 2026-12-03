@@ -204,6 +204,35 @@ class IdentityStore {
 }
 
 // ---------------------------------------------------------------------------
+// Signed local files
+// ---------------------------------------------------------------------------
+
+/// Whether [file] (a decoded JSON object with a `sig` field) carries a valid
+/// signature by [ed25519Public] over the rest of its content. A missing or
+/// malformed `sig` is simply invalid.
+Future<bool> _verifySigned(
+  Map<String, Object?> file,
+  List<int> ed25519Public,
+  String context,
+) async {
+  final sig = file['sig'];
+  if (sig is! String) return false;
+  final List<int> signature;
+  try {
+    signature = base64.decode(sig);
+  } on FormatException {
+    return false;
+  }
+  final body = {...file}..remove('sig');
+  return verifyWithContext(
+    ed25519Public,
+    context,
+    utf8.encode(canonicalJson(body)),
+    signature,
+  );
+}
+
+// ---------------------------------------------------------------------------
 // known_keys.json
 // ---------------------------------------------------------------------------
 
@@ -263,15 +292,11 @@ class KnownKeys {
     } on Object {
       throw CliException.verification('known_keys.json is damaged.');
     }
-    final sig = j['sig'];
-    final body = {...j}..remove('sig');
-    final ok = sig is String &&
-        await verifyWithContext(
-          identity.publicKeys.ed25519,
-          SigningContext.knownKeys,
-          utf8.encode(canonicalJson(body)),
-          base64.decode(sig),
-        );
+    final ok = await _verifySigned(
+      j,
+      identity.publicKeys.ed25519,
+      SigningContext.knownKeys,
+    );
     if (!ok) {
       throw CliException.verification(
         'known_keys.json was changed outside envshare, so pinned keys '
@@ -345,10 +370,14 @@ class KnownKeys {
 /// made outside envshare (by malware, or an agent writing files) is caught
 /// at the next send.
 class Teams {
-  Teams._(this._path, this._teams);
+  Teams._(this._path, this._teams, this._loaded);
 
   final String _path;
   final SplayTreeMap<String, SplayTreeSet<String>> _teams;
+
+  /// The file as it was when loaded (null if there was none), so [save] can
+  /// tell whether another `envshare team` command changed it meanwhile.
+  final String? _loaded;
 
   /// Prefix that marks a team in `--to`.
   static const prefix = 'team:';
@@ -372,22 +401,19 @@ class Teams {
     final path = p.join(env.configDir, 'teams.json');
     final teams = SplayTreeMap<String, SplayTreeSet<String>>();
     final f = File(path);
-    if (!f.existsSync()) return Teams._(path, teams);
+    if (!f.existsSync()) return Teams._(path, teams, null);
+    final text = await f.readAsString();
     final Map<String, Object?> j;
     try {
-      j = jsonDecode(await f.readAsString()) as Map<String, Object?>;
+      j = jsonDecode(text) as Map<String, Object?>;
     } on Object {
       throw CliException.verification('teams.json is damaged.');
     }
-    final sig = j['sig'];
-    final body = {...j}..remove('sig');
-    final ok = sig is String &&
-        await verifyWithContext(
-          identity.publicKeys.ed25519,
-          SigningContext.teams,
-          utf8.encode(canonicalJson(body)),
-          base64.decode(sig),
-        );
+    final ok = await _verifySigned(
+      j,
+      identity.publicKeys.ed25519,
+      SigningContext.teams,
+    );
     if (!ok) {
       throw CliException.verification(
         'teams.json was changed outside envshare, so its teams cannot be '
@@ -404,7 +430,7 @@ class Teams {
     } on TypeError {
       throw CliException.verification('teams.json is damaged.');
     }
-    return Teams._(path, teams);
+    return Teams._(path, teams, text);
   }
 
   /// Every team, sorted, with its members sorted.
@@ -443,6 +469,10 @@ class Teams {
   /// Deletes [name]. Returns false if there was no such team.
   bool delete(String name) => _teams.remove(name) != null;
 
+  /// Signs and writes the teams. Refuses if `teams.json` changed since it
+  /// was loaded: a command that waited for a passphrase or for GitHub must
+  /// not write back a stale copy and undo another command's change (such as
+  /// putting back someone who was just removed).
   Future<void> save(DeviceKeyPair keys) async {
     final body = {
       'v': 1,
@@ -453,6 +483,15 @@ class Teams {
       SigningContext.teams,
       utf8.encode(canonicalJson(body)),
     );
+    final f = File(_path);
+    final now = f.existsSync() ? await f.readAsString() : null;
+    if (now != _loaded) {
+      throw CliException.usage(
+        'teams.json changed while this command ran, probably from another '
+        '`envshare team` command. Nothing was saved.',
+        hint: 'Check `envshare team list`, then run the command again.',
+      );
+    }
     await writePrivateFile(
       _path,
       const JsonEncoder.withIndent('  ')

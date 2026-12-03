@@ -65,7 +65,9 @@ void main() {
 
   group('key agent location', () {
     late Directory dir;
-    setUp(() async => dir = await tempDir());
+    // Not tempDir(): TMPDIR can be long enough (macOS) to force the /tmp
+    // fallback, which the first test must not hit.
+    setUp(() async => dir = await Directory('/tmp').createTemp('es-'));
     tearDown(() async => dir.delete(recursive: true));
 
     test('short config dir: the socket lives there', () async {

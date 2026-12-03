@@ -149,11 +149,11 @@ Sent 12 variables · id 01JF3K8Q… · expires in 24h · burns after read
   in two of them gets the message once.
 - You can be in your own team; envshare leaves you out when it sends.
 - Every member is still verified against GitHub at each send, exactly as if
-  you had typed their name.
+  you had typed their name, and the send lists who the team expanded to.
 
 | Command | What it does |
 |---|---|
-| `envshare team add <team> <user>…` | Add people, creating the team. Each must exist on GitHub, so a typo cannot send secrets to a stranger later |
+| `envshare team add <team> <user>…` | Add people, creating the team. Each must exist on GitHub. That catches names that do not exist, but not a typo that is someone else's username, so check the members (`envshare team list <team>`) after adding |
 | `envshare team remove <team> <user>…` | Take people out. A team left empty is deleted |
 | `envshare team delete <team>` | Delete a team (asks first) |
 | `envshare team list [<team>]` | All teams, or one team's members |

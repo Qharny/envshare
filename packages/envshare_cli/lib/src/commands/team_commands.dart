@@ -114,8 +114,9 @@ class _TeamAdd extends _TeamSubcommand {
     final (me, teams) = await loadTeams();
     final current = teams.members(name) ?? const <String>[];
 
-    // A typo here would quietly send secrets to a stranger later, so every
-    // new member must exist on GitHub. Sends still verify their keys.
+    // Catches names that do not exist on GitHub. A typo that happens to be
+    // someone else's username still passes, which is why `team list` and
+    // every send show the members. Sends still verify their keys.
     for (final u in users.where((u) => !current.contains(u))) {
       final keys = await env.github.keysFor(u);
       if (keys.isEmpty) {
