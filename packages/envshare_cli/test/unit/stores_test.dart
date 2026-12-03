@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -260,6 +261,37 @@ void main() {
       expect((await Teams.load(env, identity)).members('backend'), ['ama'],
           reason: 'kofi stays removed');
     });
+
+    test('a save waits for another process saving, then re-checks', () async {
+      final env = unitEnv(dir.path);
+      final seed = await Teams.load(env, identity);
+      seed.add('backend', ['ama', 'kofi']);
+      await seed.save(me);
+      final mine = await Teams.load(env, identity);
+      mine.add('backend', ['esi']);
+
+      final path = p.join(dir.path, 'teams.json');
+      final other = await Process.start(Platform.resolvedExecutable,
+          ['run', 'test/fixtures/hold_teams_lock.dart', path]);
+      final lines =
+          other.stdout.transform(utf8.decoder).transform(const LineSplitter());
+      final out = StreamIterator(lines);
+      expect(await out.moveNext(), isTrue);
+      expect(out.current, 'locked');
+
+      // The other process passed its check and holds the lock: our save
+      // must wait for it rather than check the file now.
+      var done = false;
+      final saving = mine.save(me).whenComplete(() => done = true);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(done, isFalse, reason: 'waits for the lock');
+
+      other.stdin.writeln('go');
+      await other.stdin.flush();
+      await expectLater(saving, exits(ExitCode.usage));
+      expect(await other.exitCode, 0);
+      expect(File(path).readAsStringSync(), contains('by another process'));
+    }, testOn: 'linux || mac-os', timeout: const Timeout(Duration(minutes: 1)));
 
     test('a team file created meanwhile is not overwritten', () async {
       final env = unitEnv(dir.path);

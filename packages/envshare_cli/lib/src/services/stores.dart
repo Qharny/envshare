@@ -483,20 +483,61 @@ class Teams {
       SigningContext.teams,
       utf8.encode(canonicalJson(body)),
     );
-    final f = File(_path);
-    final now = f.existsSync() ? await f.readAsString() : null;
-    if (now != _loaded) {
-      throw CliException.usage(
-        'teams.json changed while this command ran, probably from another '
-        '`envshare team` command. Nothing was saved.',
-        hint: 'Check `envshare team list`, then run the command again.',
+    // The check and the write happen under a lock on a separate file
+    // (teams.json itself is replaced by a rename), so two commands cannot
+    // both pass the check before either writes.
+    await _withLock('$_path.lock', () async {
+      final f = File(_path);
+      final now = f.existsSync() ? await f.readAsString() : null;
+      if (now != _loaded) {
+        throw CliException.usage(
+          'teams.json changed while this command ran, probably from another '
+          '`envshare team` command. Nothing was saved.',
+          hint: 'Check `envshare team list`, then run the command again.',
+        );
+      }
+      await writePrivateFile(
+        _path,
+        const JsonEncoder.withIndent('  ')
+            .convert({...body, 'sig': base64.encode(sig)}),
       );
+    });
+  }
+
+  /// How long [save] waits for another envshare process to finish saving.
+  static const lockTimeout = Duration(seconds: 10);
+
+  static Future<T> _withLock<T>(
+    String path,
+    Future<T> Function() action,
+  ) async {
+    await File(path).parent.create(recursive: true);
+    final raf = await File(path).open(mode: FileMode.append);
+    try {
+      final deadline = DateTime.now().add(lockTimeout);
+      while (true) {
+        try {
+          await raf.lock(FileLock.exclusive);
+          break;
+        } on FileSystemException {
+          if (DateTime.now().isAfter(deadline)) {
+            throw CliException.usage(
+              'Another envshare command is still saving teams.json. '
+              'Nothing was saved.',
+              hint: 'Try again in a moment.',
+            );
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      }
+      try {
+        return await action();
+      } finally {
+        await raf.unlock();
+      }
+    } finally {
+      await raf.close();
     }
-    await writePrivateFile(
-      _path,
-      const JsonEncoder.withIndent('  ')
-          .convert({...body, 'sig': base64.encode(sig)}),
-    );
   }
 }
 
