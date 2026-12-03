@@ -135,6 +135,9 @@ Rather not write secrets to disk at all?
 envshare run -- npm start              # decrypt into memory, launch, done
 ```
 
+The full walkthrough, from setup to trust, devices, agents and CI, is in
+[**docs/USAGE.md**](docs/USAGE.md).
+
 ## <img src="docs/assets/icons/bot.svg" width="26" height="26" align="top" alt=""> Works with your AI agent, without leaking to it
 
 Ask Claude Code, Codex, Cursor or Gemini CLI to *"send the staging env to
@@ -261,6 +264,7 @@ envshare/
 ├── tool/packaging/       # Homebrew/Scoop manifest generator + its test
 ├── Formula/, bucket/     # written by the release workflow
 └── docs/
+    ├── USAGE.md          # how: using envshare day to day
     ├── DESIGN.md         # why: architecture, decisions, threat model
     └── PROTOCOL.md       # what: exact wire formats
 ```
