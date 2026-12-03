@@ -37,6 +37,12 @@ happens when someone sets up a new laptop, but it is also what a hijacked
 GitHub account looks like. Stop and tell the user. Only the user decides,
 after checking with the recipient directly.
 
+### "You have no team" or a team looks wrong
+Run `envshare team list --json` and show the user. Only the user changes
+teams, with `envshare team add|remove` in their own terminal. If the error is
+`teams.json was changed outside envshare` (exit code 3), stop and tell the
+user: someone may have tried to add a recipient.
+
 ### No messages in the inbox
 Messages expire (24 hours by default) and are deleted after one read. Check
 that the sender used this GitHub username and that `envshare whoami` shows

@@ -41,6 +41,7 @@ signature made for one purpose cannot be reused for another:
 | `envshare-request-v1` | relay requests (§7) |
 | `envshare-revoke-v1` | device-signed revocations (§4.2) |
 | `envshare-known-keys-v1` | the CLI's local `known_keys.json` (never sent) |
+| `envshare-teams-v1` | the CLI's local `teams.json` (never sent) |
 
 ## 3. Device identity
 

@@ -5,6 +5,7 @@ import 'commands/agent_commands.dart';
 import 'commands/identity_commands.dart';
 import 'commands/init.dart';
 import 'commands/messaging.dart';
+import 'commands/team_commands.dart';
 import 'environment.dart';
 import 'exit_codes.dart';
 import 'ui.dart';
@@ -36,6 +37,7 @@ class EnvshareRunner extends CommandRunner<int> {
       CancelCommand(env),
       KeysCommand(env),
       TrustCommand(env),
+      TeamCommand(env),
       ApproveCommand(env),
       UnlockCommand(env),
       LockCommand(env),
