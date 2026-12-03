@@ -129,6 +129,13 @@ Write to ./.env? [merge / overwrite / cancel] merge
 ✓ Wrote ./.env (mode 600) · message deleted from relay
 ```
 
+Same people every time? Name them once:
+
+```bash
+envshare team add backend kofi,ama    # local to your machine, signed by your device
+envshare send .env --to team:backend
+```
+
 Rather not write secrets to disk at all?
 
 ```bash
@@ -158,9 +165,10 @@ talk it out of it:
 |---|---|
 | **Agent mode** | Turns on automatically without a TTY. Refuses `--stdout` and `--reveal`; JSON output carries key names only |
 | **`envshare keys`** | Lets the agent see *which* variables exist, never their values |
-| **`envshare unlock --ttl 1h`** | You unlock in your own terminal. A key agent holds the keys in memory, signs messages and decrypts, and never signs trust changes or revocations |
+| **`envshare unlock --ttl 1h`** | You unlock in your own terminal. A key agent holds the keys in memory, signs messages and decrypts, and never signs trust changes, team changes or revocations |
 | **New-recipient guard** | A first send to someone, or to a new device of theirs, stops with exit code 6 until *you* run `envshare approve <id>` |
-| **`send --dry-run`** | Shows exactly who will receive what before anything leaves the machine |
+| **`send --dry-run`** | Shows exactly who will receive what before anything leaves the machine, including who a `team:` expands to |
+| **Teams are yours** | Only you can change a team, and the team file is signed, so an agent cannot slip a recipient into `team:backend` |
 | **`envshare run`** | Starts the app with secrets in memory, so nothing lands in the shell or on disk |
 
 <sub>This is defence in depth, not a sandbox. An agent with a shell can still
@@ -243,12 +251,13 @@ The crypto core isn't "it decrypts, ship it":
 ## <img src="docs/assets/icons/flag.svg" width="26" height="26" align="top" alt=""> Roadmap
 
 - [x] **`envshare_core`**: keys, envelope format, attestations, `.env` parsing
-- [x] **`envshare_cli`**: `init`, `send`, `pull`, `inbox`, `run`, `cancel`, `keys`, `trust`, `device`, `doctor`, `config`
+- [x] **`envshare_cli`**: `init`, `send`, `pull`, `inbox`, `run`, `cancel`, `keys`, `trust`, `team`, `device`, `doctor`, `config`
 - [x] **`envshare_relay`**: shelf + PostgreSQL mailbox, Docker image and Compose file for self-hosting
 - [x] **Agent mode** basics: no `--stdout`/`--reveal`, `--yes` cannot confirm risky steps, exit code 6
 - [x] **Agent mode** remainder: `unlock` (key agent), `approve`, new-recipient guard
 - [x] **Agent Skill** published: `npx skills add qharny/envshare`
 - [x] **Release pipeline**: binaries for macOS, Linux and Windows, `install.sh`, Homebrew tap and Scoop bucket
+- [x] **Teams**: `envshare team`, `send --to team:<name>`
 - [ ] **First release** (`v0.1.0`) and a public relay
 
 ## <img src="docs/assets/icons/folder.svg" width="26" height="26" align="top" alt=""> Repository layout

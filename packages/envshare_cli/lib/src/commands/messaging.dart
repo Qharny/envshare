@@ -18,8 +18,9 @@ class SendCommand extends EnvshareCommand {
   SendCommand(super.env) {
     argParser
       ..addMultiOption('to',
-          help: 'GitHub usernames to send to (comma-separated).',
-          valueHelp: 'user,user')
+          help: 'GitHub usernames, or team:<name> for a team '
+              '(see `envshare team`), comma-separated.',
+          valueHelp: 'user,team:name')
       ..addOption('expires',
           help: 'How long the message lives (max 7d). Default 24h or the '
               '`expiry` setting.',
@@ -43,15 +44,12 @@ class SendCommand extends EnvshareCommand {
   String get description => 'Encrypt a .env file and send it to people.';
   @override
   String get invocation =>
-      'envshare send <file> --to <user>[,<user>] [options]';
+      'envshare send <file> --to <user|team:name>[,...] [options]';
 
   @override
   Future<int> run() async {
     final file = env.resolve(restArgs(min: 1, max: 1).single);
-    final to = <String>{
-      for (final u in argResults!['to'] as List<String>)
-        if (u.trim().isNotEmpty) normalizeGithubUsername(u),
-    }.toList();
+    final (to, teams) = await _recipients();
     if (to.isEmpty) usageException('Say who to send to with --to <user>.');
     final dryRun = argResults!['dry-run'] as bool;
     final ttl = parseDuration((argResults!['expires'] as String?) ??
@@ -104,6 +102,7 @@ class SendCommand extends EnvshareCommand {
           'label': label,
           'variables': entries.length,
           'expires_in_seconds': ttl.inSeconds,
+          if (teams.isNotEmpty) 'teams': teams,
           'recipients': [for (final u in users) u.toJson()],
         });
       }
@@ -195,6 +194,7 @@ class SendCommand extends EnvshareCommand {
         'label': label,
         'variables': entries.length,
         'expires': formatTimestamp(envelope.expires),
+        if (teams.isNotEmpty) 'teams': teams,
         'recipients': [
           for (final u in users)
             {'github': u.github, 'devices': u.trusted.length},
@@ -205,6 +205,41 @@ class SendCommand extends EnvshareCommand {
           ' · id ${envelope.id} · expires in $expiresIn · burns after read');
     }
     return ExitCode.ok;
+  }
+
+  /// The `--to` list with every `team:<name>` replaced by its members
+  /// (yourself left out: you already have the file), plus the teams used.
+  Future<(List<String>, Map<String, List<String>>)> _recipients() async {
+    final to = <String>{};
+    final used = <String, List<String>>{};
+    StoredIdentity? me;
+    Teams? teams;
+    for (final arg in argResults!['to'] as List<String>) {
+      final a = arg.trim();
+      if (a.isEmpty) continue;
+      if (!a.toLowerCase().startsWith(Teams.prefix)) {
+        to.add(normalizeGithubUsername(a));
+        continue;
+      }
+      final name = Teams.normalizeName(a.substring(Teams.prefix.length));
+      me ??= identities.load();
+      teams ??= await Teams.load(env, me);
+      final members = teams.members(name) ??
+          (throw CliException.notFound(
+            'You have no team "$name".',
+            hint: 'See your teams with `envshare team list`.',
+          ));
+      final others = members.where((m) => m != me!.github).toList();
+      if (others.isEmpty) {
+        throw CliException.usage('Team $name has nobody in it but you.');
+      }
+      used[name] = others;
+      to.addAll(others);
+    }
+    for (final t in used.entries) {
+      ui.line(ui.dim('team:${t.key} → ${t.value.join(', ')}'));
+    }
+    return (to.toList(), used);
   }
 
   Set<String>? _set(String option) {

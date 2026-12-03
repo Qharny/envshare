@@ -42,6 +42,7 @@ void main() {
           KeyAgentProtocol.allowedToSign(msg(SigningContext.request)), isTrue);
       for (final refused in [
         SigningContext.knownKeys,
+        SigningContext.teams,
         SigningContext.revocation,
         'envshare-key-v1',
         'envshare-envelope-v1x',
