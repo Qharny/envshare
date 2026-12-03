@@ -46,6 +46,17 @@ dart format packages/ && dart analyze --fatal-infos packages/envshare_core packa
 (cd packages/envshare_core && dart test) && (cd packages/envshare_cli && dart test) && (cd packages/envshare_relay && dart test)
 ```
 
+CI also measures line coverage and fails below 95% (core), 80% (CLI) or
+90% (relay). To see it locally:
+
+```bash
+dart pub global activate coverage && (cd packages/envshare_cli && dart pub global run coverage:test_with_coverage --out coverage) && python3 tool/coverage_report.py packages/envshare_cli/coverage/lcov.info
+```
+
+Tests live next to each package: `test/` for unit tests and flows, and in
+the CLI, `test/unit/` for single classes with mocked HTTP and temporary
+directories.
+
 If you change the wire format, regenerate the reference vector with
 `packages/envshare_core/tool/reference_envelope.py` and update
 [`docs/PROTOCOL.md`](docs/PROTOCOL.md) in the same change.

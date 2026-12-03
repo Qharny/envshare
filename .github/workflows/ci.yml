@@ -103,6 +103,51 @@ jobs:
           docker logs relay
           exit 1
 
+  coverage:
+    # Line coverage for every package, with PostgreSQL so the relay's
+    # PostgresStore counts. Fails if a package drops below its minimum.
+    name: Coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: envshare
+          POSTGRES_PASSWORD: envshare
+          POSTGRES_DB: envshare_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U envshare"
+          --health-interval 5s
+          --health-retries 12
+    env:
+      RELAY_TEST_DATABASE_URL: postgresql://envshare:envshare@localhost:5432/envshare_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.DART_SDK }}
+      - run: dart pub get
+      - run: dart pub global activate coverage 1.16.2
+      - name: Run tests with coverage
+        run: |
+          for pkg in envshare_core envshare_cli envshare_relay; do
+            (cd "packages/$pkg" && dart pub global run coverage:test_with_coverage --out coverage)
+          done
+      - name: Report and enforce minimums
+        run: |
+          python3 tool/coverage_report.py \
+            packages/envshare_core/coverage/lcov.info:95 \
+            packages/envshare_cli/coverage/lcov.info:80 \
+            packages/envshare_relay/coverage/lcov.info:90
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-lcov
+          path: packages/*/coverage/lcov.info
+          if-no-files-found: ignore
+
   packaging:
     # install.sh and the Homebrew/Scoop manifests, against a fake release.
     name: Packaging (${{ matrix.os }})
