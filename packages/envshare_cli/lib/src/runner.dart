@@ -10,7 +10,7 @@ import 'environment.dart';
 import 'exit_codes.dart';
 import 'ui.dart';
 
-const cliVersion = '0.1.0';
+const cliVersion = '0.2.0';
 
 class EnvshareRunner extends CommandRunner<int> {
   EnvshareRunner(CliEnvironment env)

@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "description": "Send .env files end-to-end encrypted to GitHub users",
+  "homepage": "https://github.com/Qharny/envshare",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/Qharny/envshare/releases/download/v0.1.0/envshare-0.1.0-windows-x64.zip",
+      "hash": "4ec609b69519e61da9c2d8eb055014cb17937b886c4bea4dfbf7e1ca57ae8ffb"
+    }
+  },
+  "bin": "envshare.exe",
+  "checkver": {
+    "github": "https://github.com/Qharny/envshare"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/Qharny/envshare/releases/download/v$version/envshare-$version-windows-x64.zip"
+      }
+    }
+  }
+}
