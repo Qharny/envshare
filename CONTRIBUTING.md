@@ -30,7 +30,7 @@ and has to pass.
 3. Tag `main` and push the tag:
 
 ```bash
-git tag v0.1.0 && git push origin v0.1.0
+git tag v0.2.0 && git push origin v0.2.0
 ```
 
 The release workflow builds the binaries, publishes the GitHub release and

@@ -102,7 +102,7 @@ are on the [releases page](https://github.com/Qharny/envshare/releases), with
 signed build provenance:
 
 ```bash
-gh attestation verify envshare-0.1.0-linux-x64.tar.gz --repo Qharny/envshare
+gh attestation verify envshare-0.2.0-linux-x64.tar.gz --repo Qharny/envshare
 ```
 
 Then check your setup with `envshare doctor`. It needs OpenSSH 8.1 or newer.
@@ -258,7 +258,8 @@ The crypto core isn't "it decrypts, ship it":
 - [x] **Agent Skill** published: `npx skills add qharny/envshare`
 - [x] **Release pipeline**: binaries for macOS, Linux and Windows, `install.sh`, Homebrew tap and Scoop bucket
 - [x] **Teams**: `envshare team`, `send --to team:<name>`
-- [ ] **First release** (`v0.1.0`) and a public relay
+- [x] **First releases**: `v0.1.0`, then `v0.2.0` with teams
+- [ ] **A public relay**
 
 ## <img src="docs/assets/icons/folder.svg" width="26" height="26" align="top" alt=""> Repository layout
 
@@ -341,7 +342,7 @@ To release, bump `version:` in `packages/envshare_cli/pubspec.yaml` and
 `cliVersion` in `packages/envshare_cli/lib/src/runner.dart`, then push a tag:
 
 ```bash
-git tag v0.1.0 && git push origin v0.1.0
+git tag v0.2.0 && git push origin v0.2.0
 ```
 
 [`release.yml`](.github/workflows/release.yml) then builds the CLI for Linux
@@ -351,7 +352,7 @@ git tag v0.1.0 && git push origin v0.1.0
 dry run that publishes nothing. Check a downloaded binary with:
 
 ```bash
-gh attestation verify envshare-0.1.0-linux-x64.tar.gz --repo Qharny/envshare
+gh attestation verify envshare-0.2.0-linux-x64.tar.gz --repo Qharny/envshare
 ```
 
 

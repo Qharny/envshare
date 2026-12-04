@@ -1,6 +1,6 @@
 name: envshare_cli
 description: The envshare command-line tool. Sends .env files end-to-end encrypted to GitHub users.
-version: 0.1.0
+version: 0.2.0
 publish_to: none
 
 environment:

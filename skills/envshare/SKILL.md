@@ -1,7 +1,7 @@
 ---
 name: envshare
 description: Send or receive .env secrets end-to-end encrypted with the envshare CLI. Use when the user asks to share environment variables or a .env file with a teammate, pull secrets someone sent them, or run an app with shared secrets.
-compatibility: Needs the envshare CLI 0.1.0 or newer (https://github.com/Qharny/envshare#install) and OpenSSH 8.1+.
+compatibility: Needs the envshare CLI 0.2.0 or newer (https://github.com/Qharny/envshare#install) and OpenSSH 8.1+.
 ---
 
 # envshare
