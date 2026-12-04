@@ -287,6 +287,7 @@ class KeyAgentClient {
     }
     try {
       await request({'op': 'lock'});
+      await _awaitCleanup();
       return true;
     } on KeyAgentUnavailable {
       // A socket file with nobody listening: clean it up.
@@ -296,6 +297,24 @@ class KeyAgentClient {
         // ignore
       }
       return false;
+    }
+  }
+
+  /// The agent answers `lock` before it shuts down, so wait (briefly) until
+  /// its socket, and the private /tmp directory it may live in, are gone:
+  /// when `envshare lock` says "Locked.", nothing of the agent is left.
+  Future<void> _awaitCleanup({
+    Duration timeout = const Duration(seconds: 3),
+  }) async {
+    final dir = p.dirname(path);
+    final privateDir =
+        p.dirname(dir) == '/tmp' && p.basename(dir).startsWith('envshare-');
+    bool gone() =>
+        FileSystemEntity.typeSync(path) == FileSystemEntityType.notFound &&
+        (!privateDir || !Directory(dir).existsSync());
+    final deadline = DateTime.now().add(timeout);
+    while (!gone() && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
     }
   }
 }

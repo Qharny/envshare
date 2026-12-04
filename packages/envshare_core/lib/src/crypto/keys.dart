@@ -162,6 +162,9 @@ abstract final class SigningContext {
 
   /// The CLI's local pin file (known_keys.json), signed by the device itself.
   static const knownKeys = 'envshare-known-keys-v1';
+
+  /// The CLI's local team file (teams.json), signed by the device itself.
+  static const teams = 'envshare-teams-v1';
 }
 
 Uint8List contextMessage(String context, List<int> message) => concatBytes([

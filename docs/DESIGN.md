@@ -110,6 +110,7 @@ other key.
 |---|---|---|
 | `identity.json` | Private keys, device name | Encrypted with a key derived from a passphrase (Argon2id); file mode 0600 |
 | `known_keys.json` | Pinned keys of people you have sent to | Integrity-checked; changes need confirmation |
+| `teams.json` | Named groups for `--to team:<name>` | Signed by the device; changes need a person at a terminal |
 | `config.json` | Relay URL, default expiry | Plain |
 
 Location: `~/.config/envshare/` on macOS and Linux, `%APPDATA%\envshare\` on
@@ -414,7 +415,7 @@ and it is the one part that has to be right before anyone relies on it.
 - [ ] Crypto library: stay on `cryptography`, move to the `cryptography_plus` fork, or use `sodium` over FFI?
 - [ ] Name: check that "envshare" is free on pub.dev, Homebrew, Scoop and GitHub before release.
 - [ ] Public relay: where to host it, who pays, and what free-tier limits to set.
-- [ ] Teams: add named groups (`--to team:pocket-spend`) in v1, or leave it for later?
+- [x] Teams: add named groups (`--to team:pocket-spend`) in v1, or leave it for later? **Decided:** in v1, as local groups in a device-signed `teams.json`. Changing one needs a person at a terminal; the relay never sees teams. Syncing GitHub org teams can come later.
 - [ ] Notifications: tell recipients a message is waiting (email or Telegram)? It is convenient but shows the notifier more metadata.
 - [ ] Other identity providers: GitLab also publishes `gitlab.com/<user>.keys`, so support it from the start?
 - [ ] Windows: check that the OpenSSH client on typical student and work machines supports `ssh-keygen -Y`.

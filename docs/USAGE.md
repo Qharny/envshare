@@ -8,6 +8,7 @@ and [PROTOCOL.md](PROTOCOL.md).
 - [Before you start](#before-you-start)
 - [Set up once](#set-up-once)
 - [Send a file](#send-a-file)
+- [Teams](#teams)
 - [Receive a file](#receive-a-file)
 - [Run an app without writing secrets to disk](#run-an-app-without-writing-secrets-to-disk)
 - [Who you are trusting](#who-you-are-trusting)
@@ -111,7 +112,7 @@ What happens:
 
 | Option | Meaning |
 |---|---|
-| `--to kofi,ama` | Recipients, by GitHub username |
+| `--to kofi,ama` | Recipients, by GitHub username, or `team:<name>` for a [team](#teams) |
 | `--expires 30m` | Lifetime: `30m`, `4h`, `3d`, `1h30m`… Between 1 minute and 7 days. Default 24h (change it with `envshare config set expiry 8h`) |
 | `--only DATABASE_URL,REDIS_URL` | Send only these variables |
 | `--exclude STRIPE_SECRET` | Send everything except these. A name that is not in the file is an error, so a typo cannot leak the secret you meant to hold back |
@@ -123,6 +124,45 @@ Changed your mind before anyone read it?
 ```bash
 envshare cancel 01JF3K8Q…
 ```
+
+## Teams
+
+If you send to the same people often, name them once:
+
+```bash
+envshare team add backend kofi,ama,esi
+```
+
+```bash
+envshare send .env.staging --to team:backend
+```
+
+```text
+team:backend → ama, esi, kofi
+✓ ama      1 device   verified via GitHub SSH key
+✓ esi      1 device   verified via GitHub SSH key
+✓ kofi     2 devices  verified via GitHub SSH key
+Sent 12 variables · id 01JF3K8Q… · expires in 24h · burns after read
+```
+
+- `--to` mixes teams and usernames: `--to team:backend,team:ops,yaw`. Anyone
+  in two of them gets the message once.
+- You can be in your own team; envshare leaves you out when it sends.
+- Every member is still verified against GitHub at each send, exactly as if
+  you had typed their name, and the send lists who the team expanded to.
+
+| Command | What it does |
+|---|---|
+| `envshare team add <team> <user>…` | Add people, creating the team. Each must exist on GitHub. That catches names that do not exist, but not a typo that is someone else's username, so check the members (`envshare team list <team>`) after adding |
+| `envshare team remove <team> <user>…` | Take people out. A team left empty is deleted |
+| `envshare team delete <team>` | Delete a team (asks first) |
+| `envshare team list [<team>]` | All teams, or one team's members |
+
+Teams live only on your machine, in `teams.json`; the relay never sees them.
+A team decides who receives secrets, so the file is signed by your device
+like `known_keys.json`, and changing a team needs you at a terminal and your
+passphrase. An agent can send to a team, but the new-recipient guard still
+stops it at anyone you have not sent to before.
 
 ## Receive a file
 
@@ -255,9 +295,9 @@ envshare unlock --ttl 2h
 
 This starts a small **key agent** that holds your keys in memory until the
 time is up (maximum 12h). It only signs messages and decrypts for your user
-account, and the keys never leave it. It refuses to sign trust changes or
-revocations, so `trust`, `approve` and `device revoke` still ask for the
-passphrase.
+account, and the keys never leave it. It refuses to sign trust changes, team changes
+or revocations, so `trust`, `approve`, `team add` and `device revoke` still
+ask for the passphrase.
 
 ```bash
 envshare lock
@@ -284,6 +324,8 @@ Commands an agent runs are in **agent mode**: no terminal on stdin, or
 - `--stdout` and `--reveal` are refused, so values never reach the model.
 - `--yes` cannot answer safety questions.
 - A passphrase is never prompted for. Run `envshare unlock` yourself first.
+- `envshare team add`, `remove` and `delete` are refused: only you decide
+  who is in a team.
 - **New-recipient guard:** a send to someone you have never sent to, or to a
   new device of theirs, stops with exit code 6 and a hint:
 
@@ -370,6 +412,7 @@ and Linux, and `%APPDATA%\envshare\` on Windows:
 | `known_keys.json` | Pinned keys of the people you exchange with. Signed by your device, so edits made outside envshare are detected |
 | `config.json` | Relay URL and default expiry |
 | `seen.json` | Ids of messages already opened here (replay protection) |
+| `teams.json` | Your teams. Signed by your device, like `known_keys.json` |
 | `approvals.json` | Sends waiting for `envshare approve` |
 | `agent.sock` | The key agent's socket while unlocked |
 
@@ -395,3 +438,5 @@ envshare doctor
 | Exit code 5 on `pull` | Already read on this device, cancelled, or expired. Ask for a new send |
 | Exit code 6 with `envshare unlock` | Your identity is locked and the command ran without a terminal: run `envshare unlock` in your own terminal |
 | `known_keys.json was changed outside envshare` | If you did not edit it, treat the machine as compromised. Otherwise delete the file and re-confirm your contacts |
+| `teams.json was changed outside envshare` | Someone may have tried to add a recipient. Look at the file, then delete it and recreate your teams with `envshare team add` |
+| `You have no team "…"` | `envshare team list` shows the teams on this machine. Teams are not shared between devices |

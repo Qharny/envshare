@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -203,6 +204,35 @@ class IdentityStore {
 }
 
 // ---------------------------------------------------------------------------
+// Signed local files
+// ---------------------------------------------------------------------------
+
+/// Whether [file] (a decoded JSON object with a `sig` field) carries a valid
+/// signature by [ed25519Public] over the rest of its content. A missing or
+/// malformed `sig` is simply invalid.
+Future<bool> _verifySigned(
+  Map<String, Object?> file,
+  List<int> ed25519Public,
+  String context,
+) async {
+  final sig = file['sig'];
+  if (sig is! String) return false;
+  final List<int> signature;
+  try {
+    signature = base64.decode(sig);
+  } on FormatException {
+    return false;
+  }
+  final body = {...file}..remove('sig');
+  return verifyWithContext(
+    ed25519Public,
+    context,
+    utf8.encode(canonicalJson(body)),
+    signature,
+  );
+}
+
+// ---------------------------------------------------------------------------
 // known_keys.json
 // ---------------------------------------------------------------------------
 
@@ -262,15 +292,11 @@ class KnownKeys {
     } on Object {
       throw CliException.verification('known_keys.json is damaged.');
     }
-    final sig = j['sig'];
-    final body = {...j}..remove('sig');
-    final ok = sig is String &&
-        await verifyWithContext(
-          identity.publicKeys.ed25519,
-          SigningContext.knownKeys,
-          utf8.encode(canonicalJson(body)),
-          base64.decode(sig),
-        );
+    final ok = await _verifySigned(
+      j,
+      identity.publicKeys.ed25519,
+      SigningContext.knownKeys,
+    );
     if (!ok) {
       throw CliException.verification(
         'known_keys.json was changed outside envshare, so pinned keys '
@@ -330,6 +356,188 @@ class KnownKeys {
       const JsonEncoder.withIndent('  ')
           .convert({...body, 'sig': base64.encode(sig)}),
     );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// teams.json
+// ---------------------------------------------------------------------------
+
+/// `teams.json`: named groups of GitHub users, so `send --to team:backend`
+/// reaches everyone in one go. Teams exist only on this device; the relay
+/// never sees them. Like `known_keys.json`, the file is signed by this
+/// device's own key, because a team decides who receives secrets: an edit
+/// made outside envshare (by malware, or an agent writing files) is caught
+/// at the next send.
+class Teams {
+  Teams._(this._path, this._teams, this._loaded);
+
+  final String _path;
+  final SplayTreeMap<String, SplayTreeSet<String>> _teams;
+
+  /// The file as it was when loaded (null if there was none), so [save] can
+  /// tell whether another `envshare team` command changed it meanwhile.
+  final String? _loaded;
+
+  /// Prefix that marks a team in `--to`.
+  static const prefix = 'team:';
+
+  static final _name = RegExp(r'^[a-z0-9][a-z0-9._-]{0,38}$');
+
+  /// Lowercases [name] and checks it: letters, digits, `.`, `_` and `-`,
+  /// starting with a letter or digit, at most 39 characters.
+  static String normalizeName(String name) {
+    final n = name.trim().toLowerCase();
+    if (!_name.hasMatch(n)) {
+      throw CliException.usage(
+        '"$name" is not a valid team name.',
+        hint: 'Use letters, digits, ".", "_" and "-", up to 39 characters.',
+      );
+    }
+    return n;
+  }
+
+  static Future<Teams> load(CliEnvironment env, StoredIdentity identity) async {
+    final path = p.join(env.configDir, 'teams.json');
+    final teams = SplayTreeMap<String, SplayTreeSet<String>>();
+    final f = File(path);
+    if (!f.existsSync()) return Teams._(path, teams, null);
+    final text = await f.readAsString();
+    final Map<String, Object?> j;
+    try {
+      j = jsonDecode(text) as Map<String, Object?>;
+    } on Object {
+      throw CliException.verification('teams.json is damaged.');
+    }
+    final ok = await _verifySigned(
+      j,
+      identity.publicKeys.ed25519,
+      SigningContext.teams,
+    );
+    if (!ok) {
+      throw CliException.verification(
+        'teams.json was changed outside envshare, so its teams cannot be '
+        'trusted.',
+        hint: 'If you did not edit it, someone may be trying to add a '
+            'recipient. Check the file, then delete it and recreate your '
+            'teams with `envshare team add`.',
+      );
+    }
+    try {
+      for (final t in (j['teams'] as Map<String, Object?>).entries) {
+        teams[t.key] = SplayTreeSet.of((t.value as List).cast<String>());
+      }
+    } on TypeError {
+      throw CliException.verification('teams.json is damaged.');
+    }
+    return Teams._(path, teams, text);
+  }
+
+  /// Every team, sorted, with its members sorted.
+  Map<String, List<String>> get all => {
+        for (final t in _teams.entries) t.key: t.value.toList(),
+      };
+
+  bool get isEmpty => _teams.isEmpty;
+
+  /// Members of [name], or null if there is no such team.
+  List<String>? members(String name) => _teams[name]?.toList();
+
+  /// Adds [users] to [name], creating the team. Returns the users that
+  /// were not members yet.
+  List<String> add(String name, Iterable<String> users) {
+    final team = _teams.putIfAbsent(name, SplayTreeSet.new);
+    return [
+      for (final u in users)
+        if (team.add(u)) u
+    ];
+  }
+
+  /// Removes [users] from [name]; a team left empty is deleted. Returns the
+  /// users that were members.
+  List<String> remove(String name, Iterable<String> users) {
+    final team = _teams[name];
+    if (team == null) return const [];
+    final removed = [
+      for (final u in users)
+        if (team.remove(u)) u
+    ];
+    if (team.isEmpty) _teams.remove(name);
+    return removed;
+  }
+
+  /// Deletes [name]. Returns false if there was no such team.
+  bool delete(String name) => _teams.remove(name) != null;
+
+  /// Signs and writes the teams. Refuses if `teams.json` changed since it
+  /// was loaded: a command that waited for a passphrase or for GitHub must
+  /// not write back a stale copy and undo another command's change (such as
+  /// putting back someone who was just removed).
+  Future<void> save(DeviceKeyPair keys) async {
+    final body = {
+      'v': 1,
+      'teams': {for (final t in _teams.entries) t.key: t.value.toList()},
+    };
+    final sig = await signWithContext(
+      keys,
+      SigningContext.teams,
+      utf8.encode(canonicalJson(body)),
+    );
+    // The check and the write happen under a lock on a separate file
+    // (teams.json itself is replaced by a rename), so two commands cannot
+    // both pass the check before either writes.
+    await _withLock('$_path.lock', () async {
+      final f = File(_path);
+      final now = f.existsSync() ? await f.readAsString() : null;
+      if (now != _loaded) {
+        throw CliException.usage(
+          'teams.json changed while this command ran, probably from another '
+          '`envshare team` command. Nothing was saved.',
+          hint: 'Check `envshare team list`, then run the command again.',
+        );
+      }
+      await writePrivateFile(
+        _path,
+        const JsonEncoder.withIndent('  ')
+            .convert({...body, 'sig': base64.encode(sig)}),
+      );
+    });
+  }
+
+  /// How long [save] waits for another envshare process to finish saving.
+  static const lockTimeout = Duration(seconds: 10);
+
+  static Future<T> _withLock<T>(
+    String path,
+    Future<T> Function() action,
+  ) async {
+    await File(path).parent.create(recursive: true);
+    final raf = await File(path).open(mode: FileMode.append);
+    try {
+      final deadline = DateTime.now().add(lockTimeout);
+      while (true) {
+        try {
+          await raf.lock(FileLock.exclusive);
+          break;
+        } on FileSystemException {
+          if (DateTime.now().isAfter(deadline)) {
+            throw CliException.usage(
+              'Another envshare command is still saving teams.json. '
+              'Nothing was saved.',
+              hint: 'Try again in a moment.',
+            );
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      }
+      try {
+        return await action();
+      } finally {
+        await raf.unlock();
+      }
+    } finally {
+      await raf.close();
+    }
   }
 }
 
