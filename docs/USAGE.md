@@ -318,6 +318,9 @@ npx skills add qharny/envshare
 Then ask, for example, *"send .env.staging to kofi"* or *"pull the secrets
 ama sent me and start the dev server"*.
 
+Where each agent keeps its skills, installing by hand, and fixes for common
+problems are in [AGENT_SKILL.md](AGENT_SKILL.md).
+
 Commands an agent runs are in **agent mode**: no terminal on stdin, or
 `ENVSHARE_AGENT=1`. In agent mode:
 
