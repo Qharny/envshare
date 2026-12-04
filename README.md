@@ -157,6 +157,10 @@ context.**
 npx skills add qharny/envshare      # installs the skill for your agent
 ```
 
+Setup for each agent (Claude Code, Codex, Cursor, Gemini CLI, Copilot and
+others), day-to-day use and troubleshooting are in
+[**docs/AGENT_SKILL.md**](docs/AGENT_SKILL.md).
+
 The skill tells the agent what to do, and the CLI enforces the parts that
 matter, in case the agent ignores the skill or a malicious README tries to
 talk it out of it:
